@@ -24,9 +24,9 @@
     try{await navigator.clipboard.writeText(text);return true}
     catch{if(field)try{return document.execCommand("copy")}catch{}return false}
   }
-  function saveFile(runs){
+  function saveFile(runs,participants=[]){
     const a=document.createElement("a");
-    a.href=URL.createObjectURL(new Blob([R.file(runs)],{type:"application/json"}));
+    a.href=URL.createObjectURL(new Blob([R.file(runs,participants)],{type:"application/json"}));
     a.download="southwind-"+(runs[0].cm/100).toFixed(2)+"m-"+runs.length+".pelican";
     a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2500);
   }
@@ -50,7 +50,7 @@
   }
   const compare=(a,b)=>b.run.cm-a.run.cm || a.run.ticks-b.run.ticks;
   function entry(run,source,extra={}){
-    const key=extra.cid?"comment-"+extra.cid:(run.uid||R.id(run));
+    const key=run.uid||R.id(run);
     let vehicle;
     return {run,source,get car(){return vehicle??=B.build(run.bike.art)},display:run.name,key,...extra};
   }
@@ -61,7 +61,16 @@
     const history=[], imported=[],publicList=[];
     const publicCache={page:0,more:true,skipped:0};
     const byKey=(list,key)=>list.find(e=>e.key===key);
-    const distinct=entries=>[...new Map(entries.map(e=>[e.key,e])).values()];
+    function distinct(entries){
+      // Merging the official public field with its offline copy must not
+      // double the racers or replace known public links with private data.
+      const map=new Map();
+      for(const e of entries){
+        const prior=map.get(e.key);
+        if(!prior||(!prior.cid&&e.cid))map.set(e.key,e);
+      }
+      return [...map.values()];
+    }
     const materialize=e=>entry(e.run,"public",{cid:e.cid,author:e.author,refs:e.refs,offline:e.offline});
     const nickname=()=>R.safeName(B.store.get("name","路过的鹈鹕"));
     state.name=nickname();
@@ -237,7 +246,7 @@
       button(bar,"借骑这辆车",()=>{
         state.car=e.car;B.store.set("art",e.run.bike.art);reset();refresh();close();toast("已换车，下一局从 0 米发车。")
       },"primary");
-      button(bar,"下载轨迹",()=>saveFile([e.run]));
+      button(bar,"下载轨迹",()=>saveFile([e.run],[e]));
       button(bar,"移出阵容",()=>{commitLineup(state.entries.filter(item=>item.key!==e.key));close()});
     }
     function share(player,roster=[]){
@@ -249,7 +258,7 @@
       const tools=block(panel,"actions");
       button(tools,"仅下载我的轨迹",()=>saveFile([r]));
       const group=R.unique([r,...roster.map(e=>e.run)]);
-      if(group.length>1)button(tools,"下载 "+group.length+" 人比赛包",()=>{try{saveFile(group)}catch(e){note(panel,e.message,"warn")}},"primary");
+      if(group.length>1)button(tools,"下载 "+group.length+" 人比赛包",()=>{try{saveFile(group,roster)}catch(e){note(panel,e.message,"warn")}},"primary");
       node(panel,"h3","","在 GitHub 公开参赛");
       const refs=player.refs||R.roots(roster);
       note(panel,"只发布你这一次的昵称、整车图案、按键、赛道与成绩。"+
@@ -298,7 +307,7 @@
         });
         if(!validView(stateId))return;
         const list=entries.map(materialize);
-        if(download){saveFile(list.map(e=>e.run));msg.textContent="已下载 "+list.length+" 条轨迹。";return}
+        if(download){saveFile(list.map(e=>e.run),list);msg.textContent="已下载 "+list.length+" 条轨迹。";return}
         commitLineup(merge?[...list,...state.entries]:list);close();
         toast((entries.some(e=>e.offline)?"使用内置演示。":"")+"已选择 "+state.entries.length+" 名对手，点击开始竞速。"+(skipped?"已跳过变更或失效的对手。":""));
       }catch(error){if(validView(stateId)){msg.className="warn";msg.textContent=error.message}}
@@ -314,9 +323,9 @@
           if(!publicList.some(e=>e.cid===item.cid))publicList.push(materialize(item));
           await selectPublic(item,stateId,msg);return
         }
-        const runs=raw.startsWith("{")?await R.parseAsync(raw,B.verify,(i,n)=>msg.textContent="核对回放 "+i+" / "+n):[(await R.decode(raw,B.verify)).run];
+        const records=raw.startsWith("{")?await R.parsePack(raw,B.verify,(i,n)=>msg.textContent="核对回放 "+i+" / "+n):[{run:(await R.decode(raw,B.verify)).run}];
         if(!validView(stateId))return;
-        const entries=runs.map(run=>entry(run,"file"));
+        const entries=records.map(({run,cid,refs})=>entry(run,"file",cid?{cid,refs}:{}));
         const merged=distinct([...entries,...imported]);
         imported.splice(0,imported.length);
         for(const e of merged)imported.push(e);
@@ -354,7 +363,7 @@
         if(!publicCache.page&&!initial)loadPublic(viewId,msg,true);
         else if(!items.length&&!initial)note(panel,"目前还没有读到有效的公开记录。跑一局，点「分享成绩」就能参赛。","ok");
       }else if(view==="file"){
-        note(panel,"拖入 .pelican 比赛包，或粘贴回放码、赛帖评论链接。导入会替换当前出发阵容，之后仍可逐一选择。");
+        note(panel,"整组竞速请拖入 .pelican 比赛包，或粘贴赛帖评论链接。单独的回放码只载入本人。导入后可以逐一增减对手。");
         const field=node(panel,"textarea");field.rows=3;field.maxLength=70000;
         field.placeholder="PB1.… 或本期 GitHub 评论链接";field.setAttribute("aria-label","回放码或评论链接");
         const actions=block(panel,"actions");
@@ -385,7 +394,7 @@
         node(main,"strong","",e.display+" · "+R.metres(e.run.cm));
         node(main,"small","",(e.author?"@"+e.author:names[e.source])+" · "+time(e.run.ticks)+" · "+E.fail[e.run.reason]);
         const actions=block(row,"actions");
-        const active=activeSet.has(e.key);
+        const active=activeSet.has(e.key)&&(e.source!=="public"||state.entries[activeSet.get(e.key)].cid===e.cid);
         const toggle=button(actions,active?"✓ "+(activeSet.get(e.key)%2?"下道":"上道"):e.source==="public"?"并入":"选中",()=>{
           if(!active&&e.source==="public"){selectPublic(e,viewId,msg,false,true);return}
           commitLineup(active?state.entries.filter(a=>a.key!==e.key):[...state.entries,e]);
@@ -401,7 +410,7 @@
           });
         }else if(e.source==="local"){
           button(actions,"分享",()=>share(e));
-        }else button(actions,"下载",()=>saveFile([e.run]));
+        }else button(actions,"下载",()=>saveFile([e.run],[e]));
       }
       const end=block(panel,"bar-end");
       button(end,"清空阵容",()=>{commitLineup([]);listPanel(view)},"link");

@@ -54,6 +54,27 @@ test("one map, two vehicles, and 1,001 replays survive an offline round trip",as
   v.map[0][0]+=1;assert.throws(()=>R.parse(JSON.stringify(v),inspect),/地图/);
   assert.deepEqual(R.parse(JSON.stringify({format:"pelican-race/1",runs:samples}),inspect),samples);
 });
+test("a downloaded heat preserves public links across offline rounds without publishing private riders",async t=>{
+  t.mock.method(globalThis,"fetch",()=>{throw Error("a file must never request public data")});
+  const a=participant(1),b=participant(2),c=participant(3),d=participant(4),privateRun=participant(5);
+  const publicA={cid:800,run:a,refs:[]},publicB={cid:900,run:b,refs:[[800,R.id(a)]]};
+  const pack=R.file([b,a,privateRun],[publicB,publicA,{run:privateRun}]);
+  const participants=await R.parsePack(pack,inspect);
+  assert.deepEqual(participants,[publicB,publicA,{run:privateRun}]);
+  const repost=await R.parsePack(R.file([c,...participants.map(e=>e.run)],participants),inspect);
+  assert.deepEqual(repost.map(e=>e.run),[c,b,a,privateRun]);
+  const md=await R.markdown(d,R.roots(repost));
+  const decoded=await R.decode(md,inspect);
+  assert.deepEqual(decoded,{run:d,refs:[[900,R.id(b)]]});
+  const next=await R.lineup({...decoded,cid:1000},inspect,
+    {resolve:async n=>new Map([[800,publicA],[900,publicB]]).get(n)});
+  assert.deepEqual(next.entries.map(e=>e.run),[d,b,a]);
+  assert.equal(globalThis.fetch.mock.callCount(),0);
+  const wrong=JSON.parse(pack);wrong.runs[0].post[1]="deadbeef";
+  await assert.rejects(()=>R.parsePack(JSON.stringify(wrong),inspect),/引用/);
+  const hidden=JSON.parse(pack);hidden.runs[0].parents.push(10);
+  assert.deepEqual(await R.parsePack(JSON.stringify(hidden),inspect),participants);
+});
 test("deep GitHub histories use pages of 100, not a request for every author",async t=>{
   const count=320,list=[];
   for(let i=1;i<=count;i++){

@@ -31,9 +31,18 @@
     return runs.filter(r=>{const key=r.uid||id(r);if(seen.has(key))return false;seen.add(key);return true});
   }
   // Local race packs are flat. Share the course and identical bike payloads once.
-  function file(runs) {
+  function file(runs,participants=[]) {
     const group=unique(runs);
     requireThat(group.length,"没有可导出的轨迹。");
+    // Public pointers travel alongside the corresponding visible runs. Private
+    // recordings have no pointers and their content never enters a new post.
+    const published=new Map();
+    for(const e of participants)if(commentId(e.cid))published.set(e.run,e);
+    const included=new Map();
+    for(const r of group){
+      const e=published.get(r);
+      if(e)included.set(e.cid,id(r));
+    }
     const bikes=[],catalog=new Map(),rows=[];
     let map=[],size=0;
     for(const r of group){
@@ -46,6 +55,12 @@
       if(r.map.length>map.length)map=r.map;
       const row={name,bike:catalog.get(desc),ticks,cm,reason,keys};
       if(r.uid)row.uid=r.uid;
+      const e=published.get(r);
+      if(e){
+        row.post=[e.cid,id(r)];
+        const parents=(e.refs||[]).filter(([n,k])=>n<e.cid&&included.get(n)===k).map(([n])=>n);
+        if(parents.length)row.parents=parents;
+      }
       size+=utf8.encode(JSON.stringify(row)).length;
       requireThat(size<maxBytes,"比赛包过大，请选择仅下载本人的轨迹。");
       rows.push(row);
@@ -76,24 +91,45 @@
       let n=0;while(n<map.length && map[n][0]<=r.cm+3600)n++;
       return {...r,version,course,seed,bike:bikes[r.bike],map:map.slice(0,n)};
     };
-    return {rows:v.runs,expand};
+    return {rows:v.runs,expand,posts:true};
   }
   function parse(raw,inspect) {
     const {rows,expand}=unpackFile(raw);
     return unique(rows.map(row=>validate(expand(row),inspect)));
   }
   const yieldToUI=()=>new Promise(resolve=>setTimeout(resolve,0));
-  async function parseAsync(raw,inspect,progress=()=>{}){
-    const {rows,expand}=unpackFile(raw),result=[];
+  async function parsePack(raw,inspect,progress=()=>{}){
+    const {rows,expand,posts}=unpackFile(raw),result=[],seen=new Set(),links=new Map();
     let t=performance.now();
-    for(const row of rows){
-      result.push(validate(expand(row),inspect));
+    for(const [index,row] of rows.entries()){
+      const run=validate(expand(row),inspect),key=run.uid||id(run);
+      if(!seen.has(key)){
+        seen.add(key);
+        const entry={run};
+        if(posts&&row.post!==undefined){
+          const [[n,hash]]=refs([row.post]);
+          requireThat(hash===id(run)&&!links.has(n),"比赛包内的公开引用与骑手不符。");
+          const parents=row.parents??[];
+          requireThat(Array.isArray(parents)&&parents.length<=rows.length&&
+            parents.every(p=>commentId(p)&&p<n),"比赛包的比赛引用错误。");
+          links.set(n,hash);entry.cid=n;entry.refs=parents;
+        }
+        result.push(entry);
+      }
       if(performance.now()-t>18){
-        progress(result.length,rows.length);
+        progress(index+1,rows.length);
         await yieldToUI();t=performance.now();
       }
     }
-    return unique(result);
+    // The file does not establish authorship. Only GitHub can do that. Never
+    // import hidden parent IDs or request remote data just by opening a file.
+    for(const e of result)if(e.cid){
+      e.refs=Array.from(new Set(e.refs)).filter(n=>links.has(n)).map(n=>[n,links.get(n)]);
+    }
+    return result;
+  }
+  async function parseAsync(...args){
+    return (await parsePack(...args)).map(e=>e.run);
   }
   async function readLimited(stream,max) {
     const reader=stream.getReader(),chunks=[];let size=0;
@@ -313,7 +349,7 @@
     const s=raw.startsWith(prefix)?raw.slice(prefix.length):raw.startsWith(link)?raw.slice(link.length):"";
     return /^\d+$/.test(s)&&commentId(Number(s))?Number(s):null;
   }
-  const service={repo,web,site,issue,post,maxBytes,metres,safeName,id,validate,unique,file,parse,parseAsync,roots,code,
+  const service={repo,web,site,issue,post,maxBytes,metres,safeName,id,validate,unique,file,parse,parseAsync,parsePack,roots,code,
     decode,markdown,lookup,board,lineup,fromURL};
   if(typeof module!=="undefined"&&module.exports)module.exports=service;
   else root.PelicanRecords=Object.freeze(service);
