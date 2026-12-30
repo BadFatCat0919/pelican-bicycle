@@ -1,16 +1,17 @@
-/* Southwind Pier · ruleset 3. Recorded rides keep their own physics version. */
+/* Southwind Pier · ruleset 4. Recorded rides keep their own physics version. */
 (function (root) {
   "use strict";
   const HZ = 120;
   // x and z are fixed point. v is distance per tick, 100 acceleration units = 1 m/s².
   const V = HZ * 100, M = HZ * V, CM = M / 100;
   const DRIVE = 1, BRAKE = 2, JUMP = 4;
-  const COURSE = "southwind-01", SEED = 733109, RULES = 3;
+  const COURSE = "southwind-01", SEED = 733109, RULES = 4;
   const supports = version => Number.isInteger(version) && version>=1 && version<=RULES;
   // Ten metres of run-up behind the local bike, twenty to read the road.
   // The leader sets the elimination threshold, never the view position.
   const VIEW=30, REAR=10, OUT=15*M, GRACE=3*HZ;
   const maxTicks = HZ * 60 * 30, maxChanges = 30000;
+  const ROLL_IN=30;
   const faults = ["feet","saddle","wing","wheel","reverse","axle","floor","hover","mouth"];
   const names = {box:"木箱",gap:"断桥",buoy:"浮标",stack:"双层货箱",boost:"顺风带",net:"晾渔网"};
   const fail = {box:"撞上木箱",gap:"掉进海里",buoy:"撞上浮标",stack:"撞上货箱",net:"被渔网捞走",stop:"主动收车",out:"掉队淘汰"};
@@ -80,6 +81,7 @@
       boost:0,bumps:0,perfect:0,cleared:0,obstacle:next(),pad:-1,
       reason:"",last:null,event:null,
       outTicks:0,stun:0,misses:0,furthest:-1,
+      rewind:null,runup:0,ignoreHold:false,
       takeoff:0,peak:0,drag:0,near:Infinity,pass:null,grade:null,excellent:0,good:0,
       bike:{acc:Math.round(a*100),top:Math.round(top*V/3.6),
         full:Math.round(charge*HZ),hang:Math.round(hang*HZ),
@@ -88,7 +90,11 @@
   }
   const flash = (s,id) => { s.event = {t:s.t,id}; };
   function launch(s,wave) {
+    const fraction=s.charge/s.bike.full;
     let power = Math.round(2.64*V + 2.63*V*s.charge/s.bike.full);
+    // Even a slow bike needs enough time above the widest, tallest stack
+    // for both wheels to pass. Keep the lower three quarters unchanged.
+    if(s.rules>=4)power+=Math.round(.46*V*Math.max(0,4*fraction-3));
     if (s.bike.fault.has("wheel") && wave>60) { power += V*.6; flash(s,"wheel"); }
     else flash(s,"jump");
     s.vz = power;
@@ -97,7 +103,7 @@
       s.near=Infinity;s.pass=s.grade=null;
     }
     s.pitch = -11000 - Math.round(5500*s.charge/s.bike.full) + s.brake*140;
-    s.charge = s.delay = s.glide = 0;
+    s.charge = s.delay = s.glide = s.runup = 0;
     s.bounced = s.flap = s.used = false;
   }
   // Convert some forward speed into lift. Charge, a misshapen wheel and
@@ -136,7 +142,7 @@
       s.v = Math.round(s.v*.69); s.bumps++; flash(s,"hard");
     } else if (degrees < 5200 && !s.bounced && s.v>3*V) {
       s.v += s.rules<3 ? Math.round(.65*V) : Math.floor(s.drag*.2);
-      s.boost = Math.max(s.boost,39);
+      if(s.rules<4)s.boost = Math.max(s.boost,39);
       s.perfect++; flash(s,"perfect");
     } else flash(s,"land");
     if (f.has("axle")) {
@@ -147,10 +153,26 @@
       s.vz = Math.round(1.48*V); s.bounced = true; flash(s,"floor");
     }
   }
+  // No steering or air-brake input in v4. The pouch catches air on descent.
+  // The bike levels out at the apex and pitches forward on a steep landing.
+  function autoFlight(s){
+    const b=s.bike,f=b.fault;
+    if(s.vz<=0&&!s.bounced){
+      if(!s.glide&&(f.has("reverse")||f.has("mouth")))flash(s,f.has("reverse")?"reverse":"mouth");
+      s.glide++;
+      s.flap=s.glide<=b.hang&&(!f.has("mouth")||s.glide>13);
+    }
+    s.vz-=1220-(s.flap?4*b.hang:0);
+    if(s.flap&&f.has("reverse"))s.v=Math.max(0,s.v-240);
+    const down=-s.vz/V;
+    s.pitch=Math.round(down<0 ? 3150*down : Math.max(0,down-2.5)*4200+Math.max(0,down-4)*7000);
+    if(f.has("saddle"))s.pitch+=Math.round(clamp(down/4,0,1)*10500);
+  }
   function ride(s,input) {
     const b = s.bike, f = b.fault;
-    const right = !!(input & DRIVE), left = !!(input & BRAKE);
-    const down = !!(input & JUMP), wasDown = !!(s.input & JUMP);
+    const auto=s.rules>=4;
+    const right = auto||!!(input & DRIVE), left = !auto&&!!(input & BRAKE);
+    const down = !s.ignoreHold&&!!(input & JUMP), wasDown = !!(s.input & JUMP);
     if(s.stun){
       s.stun--;s.x=Math.max(0,s.x+s.v);s.input=input;
       if(!s.stun)s.v=0;
@@ -169,28 +191,35 @@
         if (f.has("hover")) { s.delay = 17; flash(s,"hover"); }
         else launch(s,wave);
       }
-    } else if (down && !wasDown && !s.used) {
+    } else if (!auto && down && !wasDown && !s.used) {
       s.flap = s.used = true;
       flash(s, f.has("reverse") ? "reverse" : f.has("mouth") ? "mouth" : "glide");
     }
-    if (!down) s.flap = false;
+    if (!auto&&!down) s.flap = false;
     if (s.z || s.vz) {
-      const active = s.flap && ++s.glide<=b.hang && (!f.has("mouth") || s.glide>13);
-      s.vz -= active ? 520 : 1220;
-      if (active) s.v = Math.sign(s.v)*Math.max(0,Math.abs(s.v)-(f.has("reverse")?1080:320));
+      if(auto)autoFlight(s);
+      else{
+        const active = s.flap && ++s.glide<=b.hang && (!f.has("mouth") || s.glide>13);
+        s.vz -= active ? 520 : 1220;
+        if (active) s.v = Math.sign(s.v)*Math.max(0,Math.abs(s.v)-(f.has("reverse")?1080:320));
+        if (right !== left) s.pitch = clamp(s.pitch+(right?390:-390),-55000,55000);
+        else s.pitch -= Math.trunc(s.pitch/98);
+      }
       s.z += s.vz;
       if(s.rules>=3 && s.z>s.peak)climb(s);
-      if (right !== left) s.pitch = clamp(s.pitch+(right?390:-390),-55000,55000);
-      else s.pitch -= Math.trunc(s.pitch/98);
       if (s.z<=0) land(s);
     } else {
-      s.brake = clamp(s.brake + (left && s.v>V*2 ? 1 : -1),0,24);
+      const leaning=auto?f.has("saddle")&&down:left&&s.v>V*2;
+      s.brake = clamp(s.brake + (leaning ? 1 : -1),0,24);
       const slip = right && f.has("feet") && wave>15 && s.v>V*.6;
       const power = slip ? -55 : Math.round(b.acc*(s.loose ? .58 : 1));
       if (slip && (s.input !== input || wave<23)) flash(s,"feet");
-      if (left && s.brake===16 && f.has("saddle")) flash(s,"saddle");
+      if (leaning && s.brake===16 && f.has("saddle")) flash(s,"saddle");
       const drive = right ? (s.charge && s.v>b.top*.95 ? Math.min(0,power) : power) : -72;
-      if(s.rules>=2&&s.v<=0&&(left||s.v<0)){
+      if(s.runup){
+        s.runup--;
+        s.v=Math.min(b.top,s.v+Math.ceil(b.top/ROLL_IN));
+      }else if(s.rules>=2&&s.v<=0&&(left||s.v<0)){
         // Brake to zero first. A held key then propels in that direction.
         const reverse=left&&!right;
         s.v=reverse?Math.max(-6*V,s.v-Math.max(440,b.acc)+(s.charge?94:0)):
@@ -205,6 +234,39 @@
     s.input = input;
   }
   function radius(o){return o.kind==="gap"?-24*CM:o.kind==="boost"?0:50*CM}
+  // Rewind only this bike. The race, other riders and the dropout clock
+  // keep moving. Include the time needed to charge, but cap the distance:
+  // a single miss shouldn't put two evenly matched bikes 15 metres apart.
+  function retry(s,o){
+    const b=s.bike;
+    const runway=clamp(b.top*(b.full+29+(b.fault.has("hover")?17:0)),7*M,825*CM);
+    // A gap has no raised lip. Even a fall close to the far edge must
+    // leave a usable approach on the near bank. Never cross the last box.
+    const gap=o.kind==="gap";
+    const approach=o.x-runway+(gap?125*CM:0);
+    const latest=o.x-(gap?520:630)*CM;
+    const safe=s.last?s.last.end+125*CM:0;
+    const to=Math.max(safe,Math.min(latest,Math.max(approach,s.x-790*CM)));
+    s.rewind={from:s.x,to,elapsed:0,ticks:clamp(Math.round((s.x-to)/(18*V)),48,96)};
+    s.v=s.z=s.vz=s.pitch=s.charge=s.delay=s.brake=s.boost=s.glide=0;
+    s.runup=s.loose=s.drag=s.peak=s.takeoff=0;
+    s.used=s.flap=s.bounced=false;
+    s.ignoreHold=!!(s.input&JUMP);
+    s.near=Infinity;s.pass=s.grade=null;
+    s.misses++;flash(s,"retry");s.event.kind=o.kind;s.event.direction=1;
+  }
+  function rewind(s,input){
+    const r=s.rewind,u=++r.elapsed/r.ticks;
+    const pos=r.from-Math.round((r.from-r.to)*u*u*(3-2*u));
+    s.v=pos-s.x;s.x=pos;
+    s.input=input;
+    // A new hold can start now. Releasing during the rewind cancels it,
+    // so there is never a backwards jump or a stored automatic jump.
+    s.charge=input&&!s.ignoreHold?Math.min(s.bike.full,s.charge+1):0;
+    if(r.elapsed===r.ticks){
+      s.rewind=null;s.v=0;s.runup=ROLL_IN;
+    }
+  }
   function rebound(s,o){
     const back=s.v<0;
     // Land on the side we entered from, including after a fall into water.
@@ -244,15 +306,21 @@
       const hit = gap ? s.z<=0 : o.kind==="net" ? s.z>o.h : lowPoint<o.h;
       if(hit){
         if(s.rules===1){s.reason=o.kind;flash(s,"crash")}
+        else if(s.rules>=4)retry(s,o);
         else rebound(s,o);
       }else if(s.rules>=3 && !gap && o.kind!=="net" && o.index>s.furthest){
         s.near=Math.min(s.near,lowPoint-o.h);
       }
     }
   }
-  function tick(s,mask,training=false) {
+  function tick(s,mask=0,training=false) {
     if (s.reason) return;
     s.t++;
+    if(s.rules>=4){
+      mask&=JUMP;
+      if(!mask)s.ignoreHold=false;
+      if(s.rewind){rewind(s,mask);return}
+    }
     ride(s,mask);
     if (!training) collide(s);
     if(s.pass && s.z===0)rateJump(s);
@@ -269,8 +337,9 @@
       s.outTicks=field.front-s.x>OUT?s.outTicks+1:0;
       if(s.outTicks>=GRACE){s.reason="out";flash(s,"out");field.active--}
     }
-    function step(mask) {
+    function step(mask=0) {
       if (player.reason) return;
+      if(rules>=4)mask&=JUMP;
       if (player.input!==mask && changes.length<=maxChanges) changes.push(player.t*8+mask);
       tick(player,mask);
       let front=player.x,count=1;
@@ -314,6 +383,7 @@
     for (const change of r.keys) {
       const t = Math.floor(change/8);
       valid(Number.isSafeInteger(change) && t>previous && t<r.ticks && change%8!==mask,"按键时间不连续。");
+      if(r.version>=4)valid(change%8===0||change%8===JUMP,"本版轨迹只记录空格键。");
       previous=t; mask=change%8;
     }
     const expected = mapTo(r.cm);

@@ -25,7 +25,7 @@ function leap({index=0,hold,runUp=3,version=E.RULES,air=1,speed,training=false})
 test("the camera stays one third in, even while reversing, falling behind and bringing the leader back",()=>{
   assert.equal(E.VIEW,30);
   assert.equal(E.REAR,10);
-  const race=E.race(bike,[ride(bike,4.1)]);
+  const race=E.race(bike,[ride(bike,4.1)],3);
   let trailing=false,reversed=false;
   for(let i=0;i<650;i++){
     race.step(i<145?1:i<325?2:1);
@@ -72,7 +72,7 @@ test("a high arc that grazes a box on the way down cannot earn Excellent",()=>{
 });
 
 test("only the first forward jump is rewarded, even after jumping back and riding from zero again",()=>{
-  const r=E.race(bike),s=r.player;
+  const r=E.race(bike,[],3),s=r.player;
   const jump=()=>{
     for(let t=0;t<510;t++)r.step(t>=384&&t<411?5:1);
   };
@@ -95,13 +95,13 @@ test("only the first forward jump is rewarded, even after jumping back and ridin
 });
 
 test("recorded keys reproduce two live grades, their refunds and positions at every tick",()=>{
-  const ride=E.race(bike),input=t=>(t>=384&&t<411)||(t>=685&&t<705)?5:1;
+  const ride=E.race(bike,[],3),input=t=>(t>=384&&t<411)||(t>=685&&t<705)?5:1;
   for(let t=0;t<900;t++)ride.step(input(t));
   const run=E.finish(ride,bike,"擦边跳"), replay=E.verify(run);
   assert.equal(replay.excellent,1);assert.equal(replay.good,1);
   assert.equal(replay.grade.kind,"gap");assert.equal(replay.grade.tier,"good");
   assert.equal(replay.grade.saved,Math.floor(replay.drag*.25));
-  const match=E.race(bike,[run]),self=match.player,other=match.ghosts[0].s;
+  const match=E.race(bike,[run],3),self=match.player,other=match.ghosts[0].s;
   for(let t=0;t<run.ticks;t++){
     match.step(input(t));
     assert.equal(other.x,self.x);assert.equal(other.v,self.v);
@@ -129,13 +129,16 @@ test("each solid obstacle can be skimmed, a gap judges landing, pads and nets gi
   }
 });
 
-test("a rule 2 file and the public rule 1 ghosts replay unchanged next to a rule 3 bike",()=>{
+test("rules 1 to 3 retain their published distances beside a new one-key run",()=>{
   const legacy={format:"pelican-race/2",version:2,course:"southwind-01",seed:733109,
     map:E.mapTo(14127),bikes:[bike],runs:[{name:"旧车",bike:0,ticks:1800,cm:14127,reason:"stop",
       keys:[1,2541,3257,3584,4081,4813,5593,5920,6417,6917,7761,8088,8585,10285,11137,11464,11961,12645,13465,13792,14289]}]};
   const [old]=R.parse(JSON.stringify(legacy),b=>b);
-  const current=ride(bike,15),all=[current,old,...demos()];
-  assert.equal(current.version,3);
+  const v3={version:3,course:E.COURSE,seed:E.SEED,name:"贴边示范",bike,ticks:960,
+    cm:6767,reason:"stop",keys:[1,3077,3289,5485,5641],map:E.mapTo(6767)};
+  const current=ride(bike,15),all=[current,v3,old,...demos()];
+  assert.equal(current.version,4);
+  assert.equal(E.verify(v3).excellent,1);
   assert.equal(E.distance(E.verify(old)),14127);
   assert.deepEqual(R.parse(R.file(all),b=>b),all);
   assert.throws(()=>E.verify({...old,version:3}));

@@ -15,15 +15,14 @@
   let current=null, period=1, sheet=null, rolled=false, chosen=0, activeFault=0, step=0;
   let drawings=[], riding=false, withPins=false, playFrame=0, revealFrame=0, time=0,speed=0,angle=0,travel=0,previous=0;
   const seen=new Set();
-  const keys=new Set();
-  let manual=false,accumulator=0,trial,car;
+  let held=false,pressed=false,accumulator=0,trial,car;
   let motion={};
   const key=()=>period+"-"+current.key;
   const btns=[];
   const statsFor=game.stats;
   function resetTrial(){
     trial=game.start({scores:rolled?sheet.scores:current.base,faults:current.faults});
-    manual=false;accumulator=0;motion={z:0,charge:0,tilt:0,brake:0,loose:0};
+    accumulator=0;motion={z:0,charge:0,tilt:0,brake:0,loose:0};
     time=0;speed=0;angle=0;travel=0;
   }
   function choose(art){
@@ -97,7 +96,7 @@
     const list=$("metrics");list.replaceChildren();
     const values=rolled?sheet.scores:current.base;
     const p=statsFor(values);
-    const effect=[p[0].toFixed(2)+" m/s² 加速",p[1].toFixed(1)+" km/h 上限",p[2].toFixed(2)+" 秒蓄满",p[3].toFixed(2)+" 秒兜风",p[4].toFixed(1)+"° 着陆容差"];
+    const effect=[p[0].toFixed(2)+" m/s² 加速",p[1].toFixed(1)+" km/h 上限",p[2].toFixed(2)+" 秒蓄满",p[3].toFixed(2)+" 秒自动兜风",p[4].toFixed(1)+"° 着陆容差"];
     for(let i=0;i<5;i++){
       const block=document.createElement("section");block.className="stat";
       const add=(tag,text,css="")=>{const node=document.createElement(tag);node.textContent=text;node.className=css;block.append(node);return node};
@@ -230,7 +229,7 @@
     }
     ctx.restore();
     if(riding&&current.faults.length&&!motion.z){
-      const call={saddle:"喙！刹车！",feet:"蹬了个寂寞",wing:"看！我没扶！",wheel:"哐当！",reverse:"你们跟上没？",axle:"轮子等等我！",floor:"咚、咚！",hover:"座呢？",mouth:"谁看见我嘴了？"}[current.faults[activeFault]];
+      const call={saddle:"嘴先到站！",feet:"蹬了个寂寞",wing:"看！我没扶！",wheel:"哐当！",reverse:"你们跟上没？",axle:"轮子等等我！",floor:"咚、咚！",hover:"座呢？",mouth:"谁看见我嘴了？"}[current.faults[activeFault]];
       if(phase>3.25&&phase<4.65){
         ctx.font='bold 14px "Microsoft YaHei", sans-serif';
         const tw=ctx.measureText(call).width+22,x=clamp(w*.72,9,w-tw-9),y=h*.25;
@@ -243,26 +242,25 @@
     if(!riding)return;
     accumulator+=clamp((ts-previous)/1000,0,.12);previous=ts;
     while(accumulator>=1/game.HZ){
-      const drive=manual?(keys.has("ArrowRight")||keys.has("KeyD")):true;
-      const brake=manual?(keys.has("ArrowLeft")||keys.has("KeyA")):(trial.t/game.HZ%5>3.35&&trial.t/game.HZ%5<4.25);
-      game.tick(trial,(drive?1:0)|(brake?2:0)|(keys.has("Space")?4:0),true);
+      game.tick(trial,held||pressed?game.JUMP:0,true);
+      pressed=false;
       accumulator-=1/game.HZ;
     }
     time=trial.t/game.HZ;travel=trial.x/game.M;angle=travel*1.428;
     speed=trial.v/game.V*3.6;
     motion={z:trial.z/game.M,charge:trial.charge/trial.bike.full,tilt:trial.pitch*Math.PI/180000,
-      brake:trial.brake/24,loose:trial.loose,used:trial.used};
+      brake:trial.brake/24,loose:trial.loose};
     const m=motion;
     $("speed").textContent=Math.round(speed);
-    $("action").textContent=m.z?((trial.flap&&trial.glide<trial.bike.hang?"兜风 ":"腾空 ")+m.z.toFixed(2)+" m"):m.charge?"蓄力 "+Math.round(m.charge*100)+"%":trial.event?.id==="hard"&&trial.t-trial.event.t<60?"着陆损速":trial.v<0?"倒车":m.brake?"刹车":manual?"手动试骑":"自动试骑";
-    $("jump").textContent=m.z?m.used?"已兜风":"再按兜风":m.charge?"松开起跳":"按住蓄力";
+    $("action").textContent=m.z?((trial.flap?"兜风 ":"腾空 ")+m.z.toFixed(2)+" m"):m.charge?"蓄力 "+Math.round(m.charge*100)+"%":trial.event?.id==="hard"&&trial.t-trial.event.t<60?"着陆损速":"自动试骑";
+    $("jump").textContent=m.z?"腾空中":m.charge?"松开起跳":"按住蓄力";
     renderBike();playFrame=requestAnimationFrame(animate);
   }
-  function press(){start();keys.add("Space");$("jump").classList.add("pressed")}
-  function release(){keys.delete("Space");$("jump").classList.remove("pressed")}
+  function press(){start();held=pressed=true;$("jump").classList.add("pressed")}
+  function release(){held=false;$("jump").classList.remove("pressed")}
   function pause(){
     riding=false;cancelAnimationFrame(playFrame);
-    keys.clear();if(trial){trial.charge=0;trial.input=0;trial.flap=false}motion.charge=0;
+    held=pressed=false;if(trial){trial.charge=0;trial.input=0}motion.charge=0;
     $("jump").classList.remove("pressed");$("jump").textContent="按住蓄力";
     $("action").textContent="已暂停";
     $("ride").setAttribute("aria-pressed","false");$("ride").textContent="开始试骑";
@@ -273,22 +271,20 @@
     $("ride").setAttribute("aria-pressed","true");$("ride").textContent="暂停试骑";
     playFrame=requestAnimationFrame(animate);
   }
-  $("ride").onclick=()=>{if(riding)pause();else{manual=false;start()}};
+  $("ride").onclick=()=>{if(riding)pause();else start()};
   $("jump").onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();$("jump").setPointerCapture(e.pointerId);press()};
   $("jump").onpointerup=release;
   $("jump").onpointercancel=release;
   $("jump").addEventListener("click",event=>{if(event.detail===0&&event.pointerType===undefined){press();release()}});
   document.addEventListener("keydown",event=>{
     if(event.ctrlKey||event.metaKey||event.altKey||document.querySelector("dialog[open]"))return;
-    if(!["KeyA","KeyD","ArrowRight","ArrowLeft","Space"].includes(event.code))return;
-    if(event.code==="Space"&&event.target.matches("button:focus-visible")&&event.target!==$("jump")&&event.target!==$("ride")&&!riding)return;
-    event.preventDefault();if(event.repeat||keys.has(event.code))return;
-    keys.add(event.code);
-    if(event.code==="Space")press();else{manual=true;start()}
+    if(event.code!=="Space")return;
+    if(event.target.matches("button:focus-visible")&&event.target!==$("jump")&&event.target!==$("ride")&&!riding)return;
+    event.preventDefault();if(!event.repeat&&!held)press();
   });
   document.addEventListener("keyup",event=>{
-    if(!keys.delete(event.code))return;
-    event.preventDefault();if(event.code==="Space")release();
+    if(event.code!=="Space"||!held)return;
+    event.preventDefault();release();
   });
   window.addEventListener("blur",()=>{if(riding)pause()});
   $("pins").onclick=()=>{withPins=!withPins;$("pins").setAttribute("aria-pressed",String(withPins));renderBike()};

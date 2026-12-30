@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' data: file:; connect-src https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>鹈鹕骑自行车大战 · 南风栈桥</title>
   <link rel="icon" href="logo.svg">
-  <link rel="stylesheet" href="game.css?v=0.3.0">
+  <link rel="stylesheet" href="game.css?v=0.4.0">
 </head>
 <body data-phase="ready">
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -47,7 +47,7 @@
           <h1>南风栈桥</h1>
           <div class="track-name">SOUTHWIND PIER</div>
           <div class="start-menu">
-            <button class="go" id="start">开始竞速 <kbd>Enter ↵</kbd></button>
+            <button class="go" id="start">开始竞速 <kbd>空格</kbd></button>
             <button id="practice">单人练习 <b>›</b></button>
           </div>
         </section>
@@ -71,9 +71,12 @@
               <strong id="grade-title"></strong><span id="grade-detail"></span>
             </div>
             <div class="velocity">
-              <div class="speed-line"><strong id="speed">0.0</strong><span>km/h</span></div>
+              <div id="speed-line" class="speed-line"><strong id="speed">0.0</strong><span>km/h</span></div>
+              <div id="returning" role="status" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5-7 7 7 7m8-14-7 7 7 7"/></svg>自动退回
+              </div>
               <div class="jump-line">
-                <span>蓄力</span>
+                <span id="charge-label">蓄力</span>
                 <div id="charge" role="meter" aria-label="起跳蓄力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                   <div id="charge-fill"></div>
                 </div>
@@ -128,10 +131,10 @@
     </section>
     <footer>
       <div class="controls">
-        <span><kbd>→</kbd> 蹬车</span><span><kbd>←</kbd> 刹车 / 倒车</span>
-        <span><kbd>空格</kbd> 按住蓄力，松开跳跃</span><span><kbd>R</kbd> 重开</span><span><kbd>P</kbd> 暂停</span>
+        <span><kbd>空格</kbd> 按住蓄力，松开起跳</span><span>自动骑行 · 失误后自动退回助跑</span>
+        <span><kbd>R</kbd> 重开</span><span><kbd>P</kbd> 暂停</span>
       </div>
-      <button id="rules">规则与数据　v0.3.0</button>
+      <button id="rules">规则与数据　v0.4.0</button>
     </footer>
   </main>
   <dialog id="modal" aria-labelledby="modal-title">
@@ -140,15 +143,15 @@
   </dialog>
   <input type="file" id="race-file" accept=".pelican,.json,application/json" hidden>
   <div id="toast" role="status" hidden></div>
-  <script src="engine.js?v=0.3.0"></script>
-  <script src="inspection.js?v=0.2.0"></script>
+  <script src="engine.js?v=0.4.0"></script>
+  <script src="inspection.js?v=0.4.0"></script>
   <script src="catalog.js?v=0.2.0"></script>
   <script src="vehicles.js?v=0.2.0"></script>
   <script src="records.js?v=0.3.0"></script>
   <script src="demos.js?v=0.2.0"></script>
-  <script src="scene.js?v=0.3.0"></script>
+  <script src="scene.js?v=0.4.0"></script>
   <script src="heat.js?v=0.2.0"></script>
-  <script src="lobby.js?v=0.3.0"></script>
-  <script src="game.js?v=0.3.0"></script>
+  <script src="lobby.js?v=0.4.0"></script>
+  <script src="game.js?v=0.4.0"></script>
 </body>
 </html>

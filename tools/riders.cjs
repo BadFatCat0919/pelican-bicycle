@@ -6,9 +6,9 @@ function ride(bike,until=600,style=0,name="Test"){
   const run=E.race(bike,[],style?1:E.RULES),s=run.player;
   while(!s.reason && s.t<until*E.HZ){
     const o=s.obstacle, d=(o.x-s.x)/E.M, v=s.v/E.V;
-    let mask=E.DRIVE;
+    let mask=style?E.DRIVE:0;
     if (s.z || s.vz) {
-      mask=s.pitch<-800 ? E.DRIVE : 0;
+      if(style)mask=s.pitch<-800 ? E.DRIVE : 0;
       if(style===1 && o.kind==="gap" && s.vz<25000 && s.vz>-5000)mask|=E.JUMP;
     } else if (o.kind!=="boost" && o.kind!=="net") {
       const release=Math.max(1.5,v*.42-o.width/200)+(bike.faults.includes("hover")?v*.14:0);

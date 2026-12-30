@@ -10,7 +10,7 @@
 
 你独占中道。历史骑手自动排到上下两道，一道可以容纳很多辆车。所有人都有相同的起点、障碍和计时。开局有两名演示对手，也可直接载入[公开三人赛](https://badfatcat0919.github.io/pelican-bicycle/#race=8212684967)。
 
-用电脑和键盘游玩。点「开始竞速」，镜头会根据你画的鹈鹕和车的轮廓取景，先给整车一个特写，再拉回起跑线。电脑开启「减少动态效果」时，静态特写会直接切到起跑线。红灯倒数 **3、2、1** 时按住 **→**，转绿的同一刻全员开始计时。也可以选「单人练习」，反复尝试同一处障碍，退出后会恢复竞速阵容。
+**只用空格就能骑。** 在电脑上轻按一下空格发车。先看你的鹈鹕和整辆车亮相，再看红灯倒数 **3、2、1**。绿灯亮起，所有车一起自动起步。遇到障碍时，按住空格蓄力，松开起跳。车会自己蹬、自己调平，落地后继续骑。
 
 <details>
 <summary>看一遍发车过程（4.6 秒实机动图）</summary>
@@ -19,24 +19,19 @@
 
 </details>
 
-| 动作 | 地面 | 空中 |
-| --- | --- | --- |
-| → 或 D | 蹬车加速 | 车头向下 |
-| ← 或 A | 刹车，停稳后继续按可倒车 | 车头向上 |
-| 空格 | 按住蓄力，松开起跳 | 再按住一次，短暂兜风减速 |
-| R | 从起点重新发车 | 重开时保留车和对手 |
-| P 或 Esc | 暂停或继续 | 对手同步暂停 |
-| G | 显示或隐藏其他车 | 不影响成绩 |
+**没跳过去，再来一次。** 撞箱、碰浮标、撞上渔网或掉进海里，车会自动退回，再朝刚才那道障碍助跑。退回时就能按住空格，等车重新向前骑再松手。退回途中松手会取消这次蓄力。如果撞车前一直按着空格，先松开再蓄力。
 
-**看清前路。** 镜头一直跟着你的车。你在画面左侧三分之一处，前方有 20 米赛道，身后留 10 米助跑空间。车尾旁显示实时速度和蓄力条，倒车时速度显示负数。
+[![浪花号撞箱，自动退回助跑，下一跳擦过箱顶](auto-retry.webp)](https://badfatcat0919.github.io/pelican-bicycle/)
 
-**贴着箱顶飞过去。** 跳得越高，越容易丢速度。看着障碍的高度按住空格，松手起跳。矮箱短蓄，浮标多蓄一会儿，双层货箱再多蓄一点。试试用浪花号从起点一直按住 →，在第一个木箱前约 3 米松开空格。蓄力约 0.23 秒能拿到 **Excellent!**，约 0.30 秒通常是 **Good!**。换车、改变速度或起跳位置，时机也会变。
+**看清前路。** 镜头一直跟着你的车。你在画面左侧三分之一处，前方有 20 米赛道，身后留 10 米。车尾旁显示时速和蓄力条。退回时，时速位置会短暂显示「自动退回」，蓄力条仍然可用。
+
+**贴着箱顶飞过去。** 跳得越高，越容易丢速度。矮箱蓄到近半，浮标多蓄一会儿，双层货箱接近蓄满。试试用浪花号，在第一个木箱前约 3 米松开空格。蓄力约 0.25 秒能拿到 **Excellent!**，约 0.30 秒通常是 **Good!**。换车、改变速度或起跳位置，时机也会变。
 
 **落地看评价。** 越过箱子和浮标时看车轮与障碍的最小间隙，也看整段跳弧有多高。过断桥则看落点离对岸边缘有多近。落地平稳时，Excellent 返还这次跳高损失的 50% 速度，Good 返还 25%。同一处只奖励首次正向通过。跳得太高或太远会显示损失了多少车速。晾渔网要贴地穿，绿色箭头是加速带。
 
-**没跳过去就退回来。** 碰到障碍或掉进断桥会回到刚才那一侧。按住 ← 退远一点，再按 → 重新助跑。倒车不会扣掉最远成绩。
+**别掉队。** 退回时保留最远成绩，对手和计时照常继续。落后当前第一名超过 15 米，画面上方会显示差距和 3 秒倒计时。追到 15 米以内就清零，倒计时结束则淘汰。相同判定也适用于历史对手。想反复练习同一处障碍，选「单人练习」就不会被淘汰，退出练习会恢复原阵容。
 
-**别掉队。** 落后当前第一名超过 15 米，画面上方会显示差距和 3 秒倒计时。追到 15 米以内就清零，倒计时结束则淘汰。相同判定也适用于历史对手。单人练习不会被淘汰。
+比赛中可按 **P** 或 **Esc** 暂停和继续，按 **R** 保留车和对手重新发车，按 **G** 显示或隐藏对手。电脑开启「减少动态效果」时使用静态发车特写。
 
 内置的青柠邮差和飞鱼队长由[示例程序](tools/riders.cjs)录制。所有车辆在同一张无限地图上同时发车，按各自的按键骑行，不会互相碰撞。超过对手的纪录旗后，路还在继续。点「收车结算」可主动结束。**最远距离决定名次，距离相同则用时短的领先。**
 
@@ -54,7 +49,7 @@
 
 轮径、踏板位置、握把和喉囊会改变起步、极速、弹跳、滞空与稳定。画得扎实，抽到好车的机会就高。每期同一幅画只抽一次，五项都达到 85 分才能称为「五边形战士」。这是公开可复算的游戏抽签。
 
-画歪也有玩法。椭圆轮在平路上颠个不停，抓住弹起的那一拍能跳得更高。鸟嘴朝后就成了空中急刹。座垫装到车把上，急刹时可得当心嘴先着地。
+画歪也有玩法。椭圆轮在平路上颠个不停，抓住弹起的那一拍能跳得更高。鸟嘴朝后，下降时一兜风就往后拽。座垫装到车把上，蓄力时身体前倾，跳太高可得当心嘴先着地。
 
 ## 朋友不在线，也能同场
 
@@ -68,7 +63,7 @@
 
 比赛人数没有写死的上限。车群密集时会合并邻近的名字和图案，所有骑手独立重演、计算名次，结算可翻页查看。实际规模取决于设备、浏览器存储、GitHub 访问频率以及此前的评论是否仍可用。
 
-新版兼容原有公开评论及 `.pelican` 比赛包。旧轨迹按录制时的物理规则重演，仍有可能在新比赛中掉队淘汰。新录制的轨迹使用规则 3，需要新版客户端才能载入。
+新版兼容原有公开评论及 `.pelican` 比赛包。旧轨迹按录制时的物理规则重演，仍有可能在新比赛中掉队淘汰。新轨迹使用规则 4，只记录空格的按下和松开，需要 v0.4.0 或更新版本才能载入。
 
 ## 本地运行与开发
 
@@ -92,4 +87,4 @@ node tools/riders.cjs --check
 
 项目代码及随仓库提供的原创样车采用 [MIT 许可](LICENSE)。玩家作品权利归原作者所有，投稿不会自动纳入项目的 MIT 许可。只分享有权公开和转发的作品。无需提供 GitHub Token、密码或模型密钥。
 
-**English** · Draw a pelican and its entire bicycle as a layered SVG, then ride it with your keyboard. You own the middle lane. Recorded riders share the outer lanes, starting at zero on the same endless course and clock. The camera follows you with 20 metres of road ahead. Hold Space to charge and release to jump. Skim the crates and land smoothly to keep more speed. Hold left to brake and reverse for another try. Stay within 15 metres of the leader or catch up within three seconds. Keep riding past their markers. [Play](https://badfatcat0919.github.io/pelican-bicycle/) or [see the replay format](PROTOCOL.md).
+**English** · Draw a pelican and its entire bicycle as a layered SVG. Press Space to start. You ride the middle lane and recorded riders share the outer lanes. Everyone sets off together at zero on the same endless course. Your bike pedals automatically. Hold Space to charge and release to jump. Skim the crates to keep your speed. After a miss, the bike rolls back and takes another run at the same obstacle. You can start charging during the rollback and release once moving forward. Stay within 15 metres of the leader or catch up within three seconds. Solo practice has unlimited retries. [Play](https://badfatcat0919.github.io/pelican-bicycle/) or [see the replay format](PROTOCOL.md).

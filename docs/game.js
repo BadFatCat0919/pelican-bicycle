@@ -6,8 +6,7 @@
   let lobby,remaining=0,beforePause="",saved=null,accumulator=0,flashUntil=0,lastTime=0,lastDraw=0;
   let flags=[],nextFlag=0,lastPass=-150,beepTick=-1,lastEvent=null,nowBest=0;
   let introDuration=1.65,lightDuration=.77,practiceField=null;
-  const controls=new Map(), keymap={ArrowRight:1,KeyD:1,ArrowLeft:2,KeyA:2,Space:4};
-  const mask=()=>{let bits=0;for(const v of controls.values())bits|=v;return bits};
+  let spaceHeld=false,spacePressed=false;
   const reduce=matchMedia("(prefers-reduced-motion: reduce)");
   $("race-ui").style.setProperty("--bike-x",100*E.REAR/E.VIEW+"%");
   const gradeNames={excellent:"Excellent!",good:"Good!",high:"跳高了",far:"跳远了"};
@@ -40,9 +39,7 @@
     $("sound").setAttribute("aria-pressed",String(sound));$("sound").title=sound?"关闭音效":"开启音效";
   }
   $("sound").onclick=()=>{sound=!sound;audioOn();B.store.set("sound",sound);audioButton();fx("count");$("sound").blur()};
-  function releaseAll(){
-    controls.clear();
-  }
+  function releaseAll(){spaceHeld=spacePressed=false}
   function updatePhase(phase){
     state.phase=phase;
     document.body.dataset.phase=phase;
@@ -76,9 +73,7 @@
     if(lobby.open()||state.loading)return;
     if(practice&&state.phase==="ready"){practiceField=state.entries;state.entries=[]}
     audioOn();
-    const held=new Map(controls);
     reset();
-    for(const [k,v] of held)controls.set(k,v);
     remaining=introDuration=quick?.68:1.65;
     lightDuration=quick?.36:.77;
     $("intro-name").textContent=state.car.label;
@@ -154,7 +149,10 @@
   }
   function step(){
     const s=state.session,p=s.player;
-    s.step(mask());
+    // Preserve a tap shorter than a display frame. A press used to launch
+    // a race never carries over from the starting lights into this stream.
+    s.step(spaceHeld||spacePressed?E.JUMP:0);
+    spacePressed=false;
     if(p.event!==lastEvent){
       lastEvent=p.event;
       const grade=p.grade?.t===p.t?p.grade.tier:null;
@@ -179,6 +177,9 @@
     const el=$(id);if(el.textContent!==value)el.textContent=value;
   }
   function instruments(p){
+    $("returning").hidden=!p.rewind;
+    $("speed-line").hidden=!!p.rewind;
+    set("charge-label",p.ignoreHold?"松开重蓄":"蓄力");
     set("speed",(Math.round(p.v*36/E.V)/10).toFixed(1));
     const charge=String(Math.round(p.charge*100/p.bike.full));
     if($("charge").getAttribute("aria-valuenow")!==charge){
@@ -274,27 +275,23 @@
     }
     requestAnimationFrame(frame);
   }
-  function drive(key,code){
-    if(state.phase==="ready" && code===1)start();
-    if(["intro","count","race"].includes(state.phase))controls.set(key,code);
-  }
   function keydown(event){
-    if(lobby.open()||event.metaKey||event.altKey||event.ctrlKey||event.isComposing)return;
+    if(event.defaultPrevented||lobby.open()||event.metaKey||event.altKey||event.ctrlKey||event.isComposing)return;
     const code=event.code;
     const buttonFocus=event.target.matches?.("a:focus-visible,button:focus-visible");
     if((code==="Space"||code==="Enter")&&buttonFocus&&state.phase!=="race")return;
-    if(![...Object.keys(keymap),"KeyR","KeyG","KeyP","Escape","Enter"].includes(code))return;
+    if(!["Space","KeyR","KeyG","KeyP","Escape","Enter"].includes(code))return;
     event.preventDefault();
     if(event.repeat)return;
     if(code==="KeyR"){start(true);return}
-    if(code==="Enter"){
+    if(code==="Enter"||code==="Space"){
       if(state.phase==="ready"||state.phase==="end")start();
       else if(state.phase==="pause")resume();
+      else if(code==="Space"&&state.phase==="race")spaceHeld=spacePressed=true;
       return;
     }
     if(code==="KeyG"){if(state.phase==="race"||state.phase==="count")toggle();return}
     if(code==="KeyP"||code==="Escape"){if(state.phase==="pause")resume();else pause();return}
-    if(keymap[code])drive(code,keymap[code]);
   }
   function home(){
     if(practiceField){state.entries=practiceField;practiceField=null}
@@ -309,7 +306,7 @@
   $("share").onclick=()=>{if(saved)lobby.share(saved,state.entries)};
   $("ghost-toggle").onclick=toggle;
   document.addEventListener("keydown",keydown);
-  document.addEventListener("keyup",e=>controls.delete(e.code));
+  document.addEventListener("keyup",e=>{if(e.code==="Space")spaceHeld=false});
   window.addEventListener("blur",()=>{pause();releaseAll()});
   document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();lastTime=performance.now()});
   window.addEventListener("resize",()=>lastDraw=0);

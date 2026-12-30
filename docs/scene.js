@@ -11,7 +11,7 @@
     ["#213660","#405383","#bd8ea1","#45638e","#26466c","#7577a1","#444f7d","#263b5a","#9da7cc","#fff5c4"]
   ];
   const messages={
-    perfect:"漂亮落地！",hard:"哐！落地损速",boost:"顺风加速！",saddle:"喙！刹车！",
+    perfect:"漂亮落地！",hard:"哐！落地损速",boost:"顺风加速！",saddle:"嘴先到站！",
     feet:"蹬了个寂寞",wing:"看！我没扶！",wheel:"借个弹力！",reverse:"嘴刹！",
     axle:"轮子等等我！",floor:"咚、咚！",hover:"等等我的车！",mouth:"嘴还在路上…"
   };

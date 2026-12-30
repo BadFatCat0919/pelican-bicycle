@@ -43,7 +43,8 @@ async function main() {
     await click(p,"rename");
     await p.locator("#panel input").fill("飞行小队");
     await p.locator("#panel input").press("Enter");
-    await p.keyboard.down("ArrowRight");
+    assert.equal(await phase(p),"ready","saving a nickname must not start a race");
+    await click(p,"start");
     await advance(500);
     assert.equal(await phase(p),"intro");await snap(p,"intro");
     await advance(1400);
@@ -96,7 +97,7 @@ async function main() {
     assert.ok(await metres()>18 && await metres()<22);
     const preJump=Number(await p.locator("#speed").textContent());
     await p.keyboard.up("Space");
-    await advance(360);await p.keyboard.up("ArrowRight");
+    await advance(360);
     assert.equal(await charge(),0);
     assert.ok(Number(await p.locator("#speed").textContent())<preJump-2);
     await snap(p,"jump");
@@ -105,12 +106,12 @@ async function main() {
     const atPause=await metres();await advance(800);
     assert.equal(await metres(),atPause);
     assert.equal(await phase(p),"pause");
-    await p.keyboard.press("p");await p.keyboard.down("ArrowRight");
+    await p.keyboard.press("p");
     await advance(1300);assert.ok(await metres()>30);
     await snap(p,"too-high");
     assert.equal(await p.locator("#grade").getAttribute("data-tier"),"high");
     assert.match(await p.locator("#grade-detail").innerText(),/损速/);
-    await p.keyboard.up("ArrowRight");await click(p,"stop");
+    await click(p,"stop");
     assert.equal(await phase(p),"end");
     await snap(p,"result");
     await click(p,"share");
@@ -118,6 +119,8 @@ async function main() {
     await p.getByRole("button",{name:/下载 3 人比赛包/}).click();
     const artifact=await waiting,raw=fs.readFileSync(await artifact.path(),"utf8");
     const runs=R.parse(raw,b=>b);assert.equal(runs.length,3);assert.equal(runs[0].name,"飞行小队");
+    assert.equal(runs[0].version,4);
+    assert.deepEqual(runs[0].keys.map(n=>n%8),[4,0]);
     await p.locator('#panel input[type="checkbox"]').check();await p.locator("#panel .accent").click();
     const post=await p.locator("#panel textarea").inputValue();
     const decoded=await R.decode(post,b=>b);
@@ -128,27 +131,40 @@ async function main() {
     await advance(200);assert.equal(await p.locator("#distance").textContent(),"0.0");
     await advance(600);await p.keyboard.press("p");await click(p,"quit");
     await click(p,"practice");
-    await p.keyboard.down("ArrowRight");await advance(8200);
+    await advance(7580);
     assert.equal(await phase(p),"race");
-    assert.ok((await metres())>21&&(await metres())<24);
-    await p.keyboard.up("ArrowRight");await p.keyboard.down("ArrowLeft");
-    for(let i=0;i<46&&(await metres())>11;i++)await advance(100);
-    await snap(p,"reverse");assert.ok((await metres())<=11);
-    assert.ok(Number(await p.locator("#speed").textContent())<0);
-    await p.keyboard.up("ArrowLeft");await p.keyboard.down("ArrowRight");
-    for(let i=0;i<50&&(await metres())<14;i++)await advance(100);
-    await p.keyboard.down("Space");
-    for(let i=0;i<70&&(await metres())<21;i++)await advance(50);
-    await p.keyboard.up("Space");await advance(1150);
-    assert.ok((await metres())>26,"distance after the retry "+(await metres()));
-    await p.keyboard.up("ArrowRight");await click(p,"stop");
+    assert.ok(await metres()>22 && await metres()<24);
+    await advance(240);
+    assert.ok(await p.locator("#returning").isVisible());
+    assert.ok(await metres()<22);
+    const midway=await metres();await snap(p,"rewind");
+    await p.keyboard.press("p");await advance(1000);
+    assert.equal(await metres(),midway);
+    await p.keyboard.press("p");
+    await p.keyboard.down("Space");await advance(115);
+    assert.ok(await charge()>10&&await p.locator("#returning").isVisible());
+    await snap(p,"early-hold");
+    await p.keyboard.up("Space");await advance(125);
+    assert.equal(await charge(),0);
+    assert.ok(await metres()>16&&await metres()<16.5);
+    assert.ok(await p.locator("#returning").isHidden());
+    await advance(335);
+    assert.ok(await metres()>18&&await metres()<20);
+    await p.keyboard.down("Space");await advance(250);
+    await snap(p,"retry-charge");
+    await p.keyboard.up("Space");await advance(800);
+    assert.ok((await metres())>27,"distance after the retry "+(await metres()));
+    assert.ok(["excellent","good"].includes(await p.locator("#grade").getAttribute("data-tier")));
+    await snap(p,"retry-land");
+    await click(p,"stop");
+    assert.match(await p.locator("#summary").innerText(),/越障 1 次 · 失误 1 次/);
     await click(p,"back-home");
     assert.equal(await p.locator("#total").innerText(),"2 名");
-    await click(p,"start");await advance(7600);
+    await click(p,"start");await advance(9900);
     assert.equal(await phase(p),"race");
     assert.ok(await p.locator("#offscreen").isVisible());
     assert.ok(Number(await p.locator("#behind").innerText())>15);
-    // The idle player's frame remains at one third while a rival moves away.
+    // The player's frame remains at one third during an automatic retry.
     const riderX=await p.evaluate(()=>{
       const canvas=document.getElementById("scene"),w=canvas.width,h=canvas.height;
       const pixels=canvas.getContext("2d").getImageData(0,0,w,h).data;
@@ -168,7 +184,7 @@ async function main() {
     assert.equal(await phase(p),"end");
     assert.equal(await p.locator("#reason").innerText(),"掉队淘汰");
     await snap(p,"eliminated");
-    console.log("PASS starting lights, reverse and retry in practice, restore rivals, pause dropout clock, elimination");
+    console.log("PASS hands-free retry, rewind pause, cancelled early hold, successful next jump, timed elimination");
     await p.close();
     console.log("PASS keyboard charge, jump, pause, result, history, R, share and three-rider export");
 
@@ -181,7 +197,11 @@ async function main() {
         for(let left=ms;left>0;left-=80)await skill.clock.fastForward(Math.min(80,left));
       };
       await skill.goto(site);
-      await skill.keyboard.down("ArrowRight");await runFor(7385-hold);
+      await skill.keyboard.press("ArrowRight");await skill.keyboard.press("a");
+      assert.equal(await phase(skill),"ready");
+      await skill.keyboard.press("Space");
+      if(tier==="good")await skill.keyboard.down("ArrowLeft");
+      await runFor(7385-hold);
       await skill.keyboard.down("Space");await runFor(hold);
       await snap(skill,tier+"-charge");
       await skill.keyboard.up("Space");await runFor(333);
@@ -208,20 +228,36 @@ async function main() {
           if(w===1024)await snap(skill,"small-telemetry");
         }
       }
-      await skill.keyboard.up("ArrowRight");await skill.keyboard.press("p");await runFor(1400);
+      if(tier==="good")await skill.keyboard.up("ArrowLeft");
+      await skill.keyboard.press("p");await runFor(1400);
       await skill.keyboard.press("p");await runFor(50);
       assert.ok(await skill.locator("#grade").isVisible(),"freeze grade during pause");
       await runFor(1100);assert.ok(await skill.locator("#grade").isHidden());
       await click(skill,"stop");
       assert.ok((await skill.locator("#result-grades").innerText()).toLowerCase().includes(tier+" × 1"));
       await snap(skill,tier+"-result");
-      await skill.keyboard.press("r");await runFor(1850);
+      await skill.keyboard.press("Space");await runFor(4040);
       assert.equal(await skill.locator("#"+tier).innerText(),"0");
       assert.ok(await skill.locator("#grade").isHidden());
+      await skill.keyboard.down("Space");await runFor(3500);
+      // Charging from launch changes the approach speed. Synchronise the
+      // second attempt with the visible return, not a guessed collision time.
+      for(let k=0;k<60&&!await skill.locator("#returning").isVisible();k++)await runFor(30);
+      assert.ok(await skill.locator("#returning").isVisible());
+      assert.equal(await skill.locator("#charge-label").innerText(),"松开重蓄");
+      assert.equal(await skill.locator("#charge").getAttribute("aria-valuenow"),"0");
+      await skill.keyboard.up("Space");await runFor(50);
+      assert.equal(await skill.locator("#charge-label").innerText(),"蓄力");
+      await skill.keyboard.down("Space");await runFor(650);
+      for(let k=0;k<45&&Number(await skill.locator("#distance").textContent())<21;k++)await runFor(20);
+      assert.equal(await skill.locator("#charge").getAttribute("aria-valuenow"),"100");
+      await skill.keyboard.up("Space");await runFor(1080);
+      assert.equal(await skill.locator("#grade").getAttribute("data-tier"),"high");
+      assert.ok(await skill.locator("#grade").isVisible());
       await skill.close();
     }
     assert.ok(gradeSpeeds[0]>gradeSpeeds[1],JSON.stringify(gradeSpeeds));
-    console.log("PASS rider-locked camera, live signed speed, charge, three grades and pause-safe effects",gradeSpeeds);
+    console.log("PASS Space to start and replay, no steering, held-key recovery, three grades and pause-safe effects",gradeSpeeds);
 
     // Keep the complete rider inside the letterbox even when an imported
     // drawing has a much taller silhouette than any of the sample bikes.
@@ -234,7 +270,7 @@ async function main() {
       await custom.clock.install({time:new Date("2026-01-01T01:00:00Z")});
       await custom.clock.pauseAt(new Date("2026-01-01T01:00:02Z"));
       await custom.goto(site+"#bike="+encodeURIComponent(JSON.stringify(tall)));
-      await custom.keyboard.down("ArrowRight");
+      await custom.keyboard.press("Space");
       const silhouette=()=>custom.evaluate(()=>{
         const canvas=document.getElementById("scene"),w=canvas.width,h=canvas.height;
         const pixels=canvas.getContext("2d").getImageData(0,0,w,h).data;
@@ -277,6 +313,13 @@ async function main() {
     await click(q,"garage");
     await q.locator("#radar text").first().waitFor();
     await snap(q,"garage");
+    await q.keyboard.press("ArrowLeft");
+    assert.equal(await q.locator("#ride").getAttribute("aria-pressed"),"false");
+    await q.locator("#ride").click();
+    await q.waitForFunction(()=>Number(document.getElementById("speed").textContent)>8);
+    await q.keyboard.down("Space");await q.waitForFunction(()=>document.getElementById("action").textContent.includes("蓄力"));
+    await q.keyboard.up("Space");await q.waitForFunction(()=>document.getElementById("action").textContent.includes("腾空"));
+    await q.locator("#ride").click();
     const results=await q.evaluate(()=>window.PelicanVehicles.samples.map((_,i)=>{
       const B=window.PelicanVehicles,r=B.build(i);
       const d=B.build(B.source(i));
@@ -319,12 +362,11 @@ async function main() {
     await click(pack,"garage");
     await pack.locator("#advance").click();
     await pack.getByText("1000 名",{exact:true}).waitFor({timeout:25000});
-    await pack.keyboard.down("ArrowRight");
+    await pack.keyboard.press("Space");
     await pack.waitForTimeout(2050);
     await snap(pack,"crowd");
     assert.equal(await pack.locator("#splits").innerText().then(v=>v.includes("上道 500 人")),true);
     await pack.waitForFunction(()=>Number(document.getElementById("distance").textContent)>3);
-    await pack.keyboard.up("ArrowRight");
     await click(pack,"stop");await click(pack,"all-ranks");
     await pack.getByText("完整排名 · 1001 名骑手").waitFor();
     await pack.getByRole("button",{name:"跳到我的位置"}).click();
@@ -373,9 +415,9 @@ async function main() {
     await offline.locator("#modal").waitFor({state:"hidden"});
     assert.equal(await offline.locator("#total").innerText(),"2 名");
     assert.match(await offline.locator("#rivals").innerText(),/导入轨迹/);
-    await offline.keyboard.down("ArrowRight");
+    await offline.keyboard.press("Space");
+    assert.equal(await phase(offline),"intro","Space starts the heat immediately after an import");
     await offline.waitForFunction(()=>Number(document.getElementById("distance").textContent)>1);
-    await offline.keyboard.up("ArrowRight");
     await click(offline,"stop");await click(offline,"share");
     await offline.locator('#panel input[type="checkbox"]').check();await offline.locator("#panel .accent").click();
     const nextPost=await offline.locator("#panel textarea").inputValue();

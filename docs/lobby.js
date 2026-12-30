@@ -91,7 +91,14 @@
       return renderId;
     }
     function validView(id){return id===renderId && modal.open}
-    function close(){renderId++;modal.close()}
+    function close(){
+      renderId++;modal.close();
+      // Restore focus synchronously. A Space press can start before a
+      // queued dialog close event and end on a different button.
+      if(current())$("start").focus({preventScroll:true});
+      else if(state.phase==="end")$("again").focus({preventScroll:true});
+    }
+    modal.addEventListener("cancel",e=>{e.preventDefault();close()});
     $("close").onclick=close;
     modal.addEventListener("click",e=>{
       if(e.target!==modal)return;
@@ -189,11 +196,10 @@
     function rules(){
       open("怎么骑");
       const sections=[
-        ["并排发车","你骑中道。上、下两道的历史对手和你一起从 0 米出发，红灯亮完，绿灯开赛。倒数时就能按住 → 或 D。"],
-        ["看高度蓄力","车尾旁是时速和蓄力条。按住空格，矮箱蓄到近半，浮标再多一点，双层货箱接近蓄满。松开起跳。过断桥先带足速度，遇到晾渔网贴地骑。"],
+        ["只用空格","按一下空格发车。绿灯亮起，所有车从 0 米一起自动出发。你独占中道，历史对手骑在上下两道。"],
+        ["按住蓄力，松开起跳","矮箱蓄到近半，浮标再多一点，双层货箱接近蓄满。断桥看宽度，晾渔网直接从下面穿过。车尾旁显示车速和蓄力。空中会自动调整车头，下降时喉囊自动兜风。"],
+        ["没跳过就再来","撞到障碍或落水会自动退回，再向同一处助跑。退回时就能按住空格，等往前骑时再松手起跳。撞前一直按着的话，先松开再蓄力。单人练习可以反复试。"],
         ["贴边跳更快","跳得越高，水平速度损失越大。让两轮刚好越过箱顶或浮标，落地时可拿到 Good 或 Excellent。断桥看落点离对岸边缘有多近。平稳落地能追回一部分速度。"],
-        ["没跳过去，再试一次","按住 ← 或 A 刹停，再继续按就会倒车。退远些，按 → 重新助跑。倒车不扣最远成绩。单人练习可以随时重试。"],
-        ["腾空和落地","空中按 ← 抬头，→ 压头。调平后松开，重落地会额外损速。空中再按一次空格可以短暂兜风。"],
         ["别掉队","镜头始终跟着你的车。落后第一名超过 15 米并持续 3 秒就会淘汰。追到 15 米内，倒计时清零。历史骑手也一样，超过对手的纪录后仍能继续骑。"],
         ["快捷键","R 重新发车，P 或 Esc 暂停，G 隐藏对手。点「收车结算」保存这局。"]
       ];
@@ -206,6 +212,8 @@
       open("规则与数据");
       node(panel,"h3","","南风栈桥 · 第 01 期");
       note(panel,"所有人共用同一张无限地图、同一个起点。你独占中道，上下两道可容纳多位历史对手。人多时画面合并密集的名字，完整排名保留每位骑手。镜头跟着你，前方 20 米，身后 10 米。落后领骑者超过 15 米且持续 3 秒即淘汰。实时距离按车轴中点计算，最终比较最远距离，再比用时。离开窗口会暂停所有车辆。");
+      node(panel,"h3","","自动助跑");
+      note(panel,"绿灯后自动骑行，只用空格蓄力跳跃。撞上障碍或掉进海里会自动退回安全处，再向前助跑。对手和计时照常继续，最远成绩保留。新轨迹只记录空格的按下和松开。");
       node(panel,"h3","","贴边跳");
       note(panel,"越过箱子和浮标时，车轮越贴近障碍、整次跳跃越低，评价越好。断桥看落点。首次正向越过才评，Good 和 Excellent 可分别追回这次腾空损速的四分之一和一半，重落地除外。评价不会直接加里程。旧回放保留录制时的跳跃规则。");
       node(panel,"h3","","我的车和成绩存在哪里");
@@ -370,7 +378,10 @@
         field.placeholder="同场竞速链接、GitHub 评论链接或 PB1.…";field.setAttribute("aria-label","竞速链接、评论链接或回放码");
         const actions=block(panel,"actions");
         button(actions,"选择比赛包",()=>{$("race-file").value="";$("race-file").click()},"primary");
-        $("race-file").onchange=()=>readFile($("race-file").files[0],viewId,msg);
+        $("race-file").onchange=event=>{
+          const file=event.target.files[0];event.target.value="";
+          readFile(file,viewId,msg);
+        };
         button(actions,"载入粘贴内容",()=>importText(field.value,viewId,msg));
         if(initial instanceof File)readFile(initial,viewId,msg);
         if(imported.length)node(panel,"h3","","本次打开的比赛包");

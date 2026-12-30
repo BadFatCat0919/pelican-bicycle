@@ -58,8 +58,8 @@ test("all nine faults leave a route through the first kilometre",()=>{
     assert.ok(result.cm>100000,f);
   }
 });
-test("normal, charged, slowed midair and braking choices have distinct outcomes",()=>{
-  const small=E.start(bike),full=E.start(bike),sail=E.start(bike),brake=E.start(bike);
+test("legacy v3: charged, slowed midair and braking choices retain their effects",()=>{
+  const small=E.start(bike,3),full=E.start(bike,3),sail=E.start(bike,3),brake=E.start(bike,3);
   for(const p of [small,full,sail,brake])hold(p,1,370,true);
   hold(brake,2,50,true);assert.ok(brake.v<small.v);
   hold(small,5,2,true);hold(full,5,72,true);hold(sail,5,72,true);

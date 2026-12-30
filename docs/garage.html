@@ -208,11 +208,11 @@
         </figure>
         <div class="tools">
           <button class="solid" id="ride" aria-pressed="false">开始试骑</button>
-          <button id="jump" aria-label="按住蓄力，松开跳跃，空中再按兜风">按住蓄力</button>
+          <button id="jump" aria-label="按住蓄力，松开起跳">按住蓄力</button>
           <button id="pins" class="ghost" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2V7M12 17V22M2 12H7M17 12H22"/></svg>车检标记</button>
           <button id="download" class="ghost"><svg viewBox="0 0 24 24"><path d="M12 3V15M6 9L12 15L18 9M4 17V21H20V17"/></svg>下载样车</button>
         </div>
-        <div class="controls"><span id="action">待发车</span><kbd>→</kbd> 蹬车　<kbd>←</kbd> 刹车 / 倒车　<kbd>空格</kbd> 按住蓄力、松开跳，空中再按兜风</div>
+        <div class="controls"><span id="action">待发车</span><kbd>空格</kbd> 按住蓄力，松开起跳　·　自动骑行</div>
         <section class="diag" aria-live="polite">
           <div class="space">
             <h3 id="fault">整车检查</h3><span class="meta" id="fault-count"></span>
@@ -261,10 +261,10 @@
     <textarea id="prompt-text" readonly rows="13" aria-label="绘图提示词"></textarea>
     <div class="actions"><span id="copy-status" role="status"></span><button id="copy" class="solid">复制提示词</button></div>
   </dialog>
-  <script src="engine.js?v=0.3.0"></script>
-  <script src="inspection.js?v=0.2.0"></script>
+  <script src="engine.js?v=0.4.0"></script>
+  <script src="inspection.js?v=0.4.0"></script>
   <script src="catalog.js?v=0.2.0"></script>
   <script src="vehicles.js?v=0.2.0"></script>
-  <script src="garage.js?v=0.2.0"></script>
+  <script src="garage.js?v=0.4.0"></script>
 </body>
 </html>
