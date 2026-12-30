@@ -209,8 +209,10 @@
       }
       if(id==="feet"&&has("feet"))ctx.translate(13*pulse,-12*Math.abs(pulse));
       if(id==="wing"&&has("wing"))ctx.translate(0,10*pulse);
-      if(["body","beak","eye","wing","feet","other"].includes(id)&&riding){
-        ctx.translate(braking*(has("saddle")?30:2),(has("hover")?-12-12*pulse:2*pulse)+motion.charge*16);
+      if(["body","beak","eye","wing","other"].includes(id)&&riding){
+        const seat=current.layers.saddle,ax=seat?seat.x*2:193,ay=seat?seat.y*2:188;
+        ctx.translate(ax,ay);ctx.rotate(motion.charge*(id==="wing"?.067:.184));ctx.translate(-ax,-ay);
+        ctx.translate(braking*(has("saddle")?30:2),(has("hover")?-12-12*pulse:2*pulse)+motion.charge*25);
       }
       if(id==="beak"&&has("mouth"))ctx.translate(pulse*14,pulse*4);
       if(id==="beak"&&has("reverse"))ctx.translate(-Math.abs(pulse)*10,0);
@@ -252,7 +254,7 @@
       brake:trial.brake/24,loose:trial.loose,used:trial.used};
     const m=motion;
     $("speed").textContent=Math.round(speed);
-    $("action").textContent=m.z?((trial.flap&&trial.glide<trial.bike.hang?"兜风 ":"腾空 ")+m.z.toFixed(2)+" m"):m.charge?"蓄力 "+Math.round(m.charge*100)+"%":trial.event?.id==="hard"&&trial.t-trial.event.t<60?"着陆损速":m.brake?"刹车":manual?"手动试骑":"自动试骑";
+    $("action").textContent=m.z?((trial.flap&&trial.glide<trial.bike.hang?"兜风 ":"腾空 ")+m.z.toFixed(2)+" m"):m.charge?"蓄力 "+Math.round(m.charge*100)+"%":trial.event?.id==="hard"&&trial.t-trial.event.t<60?"着陆损速":trial.v<0?"倒车":m.brake?"刹车":manual?"手动试骑":"自动试骑";
     $("jump").textContent=m.z?m.used?"已兜风":"再按兜风":m.charge?"松开起跳":"按住蓄力";
     renderBike();playFrame=requestAnimationFrame(animate);
   }

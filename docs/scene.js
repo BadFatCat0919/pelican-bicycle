@@ -21,9 +21,10 @@
     let W=1200,H=520,sea=290,deck=420,cx=280,px=54,back=300,cam=0,now=0,night=false,theme=scenery[0],small=false;
     let dpr=1,scale=1;
     const reduce=matchMedia("(prefers-reduced-motion: reduce)");
-    function size(){
+    function size(lobby){
       const w=canvas.clientWidth,h=canvas.clientHeight;
       if(!w||!h)return;
+      H=lobby?640:720;
       dpr=Math.min(2,window.devicePixelRatio||1);
       W=w*H/h;scale=dpr*h/H;small=W<805;
       if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
@@ -137,7 +138,7 @@
       for(let i=-1;i<=1;i++){
         const move=i*cycle-mod(cam*.069,cycle);
         town((lobby?.045:.135)*W+move,sea,.81);
-        island(.907*W+move,sea,lobby?.91:.81);
+        island(.907*W+move,sea,lobby?.91:.64);
       }
       const water=c.createLinearGradient(0,sea,0,deck+50);
       water.addColorStop(0,theme[3]);water.addColorStop(.88,theme[4]);
@@ -186,7 +187,7 @@
     function dock(x1,x2,lobby){
       if(x2<=x1)return;
       c.save();c.beginPath();c.rect(x1,back-5,x2-x1,H-back+5);c.clip();
-      const face=deck+21+(lobby?0:laneGap),depth=face-back;
+      const face=lobby?deck+21:back+3*laneGap,depth=face-back;
       rect(x1,back,x2-x1,depth,"#f3be73");
       const step=lobby?82:60;
       for(let i=-2;i<=W/step+3;i++){
@@ -204,7 +205,7 @@
       }
       rect(x1,back-3,x2-x1,4,ink);rect(x1,back+1,x2-x1,5,"#ffeab3");
       if(!lobby){
-        const y1=deck-laneGap+22,y2=deck+22;
+        const y1=back+laneGap,y2=back+2*laneGap;
         rect(x1,back+6,x2-x1,y1-back-6,"#165d7440");
         rect(x1,y1,x2-x1,laneGap,"#ffecc43b");
         rect(x1,y2,x2-x1,face-y2,"#4b487640");
@@ -253,8 +254,8 @@
         dock(x,left,lobby);x=right;
         for(const u of [left,right]){
           rect(u-3,back,6,H-back,ink);
-          rect(u-4,back,8,deck-back+laneGap+21,"#fb753c");
-          for(let i=0;i<deck-back+laneGap+12;i+=19)rect(u-4,back+i,8,10,cream);
+          rect(u-4,back,8,3*laneGap,"#fb753c");
+          for(let i=0;i<3*laneGap-9;i+=19)rect(u-4,back+i,8,10,cream);
         }
         for(const [u,v] of [[left-31,left-11],[right+11,right+31]]){
           for(let i=0;i<5;i++)line(u+i*21,deck+21,v+i*21,deck+35,"#fff2cd55",2);
@@ -268,14 +269,14 @@
       c.restore()
     }
     function startLine(x,lobby){
-      const h=lobby?173:113;
-      checkered(x-12,back+2,24,deck+18-back+(lobby?0:laneGap),12);
+      const h=lobby?173:92;
+      checkered(x-12,back+2,24,lobby?deck+18-back:3*laneGap-4,12);
       group(x,back,1,()=>{
         box(-7,-h-17,14,h+15,4,cream,ink,3);
         for(let j=0;j<h-14;j+=32)rect(-5,-h+j,10,16,red);
         dot(0,-h-19,9,gold,ink,3);
         group(6,-h-11,1,()=>{
-          const width=lobby?58:95, height=lobby?39:55;
+          const width=lobby?58:91, height=lobby?39:46;
           box(0,0,width,height,4,cream,ink,4);checkered(1,1,width-2,height-2,lobby?9.35:13.5);
         });
         if(!lobby){
@@ -330,9 +331,12 @@
         crate(x+2,deck-h*.5,w-4,h*.5);
       }else crate(x,deck,w,h);
     }
-    function rider(car,s,x,y,width,alpha,lobby=false,ghost=false){
-      if(!rigCache.has(car))rigCache.set(car,B.layers(car,1.3));
-      const layers=rigCache.get(car),result=car.result,f=s.bike.fault;
+    function rider(car,s,x,y,width,alpha,lobby=false){
+      if(!rigCache.has(car)||lobby&&rigCache.get(car).resolution<2){
+        const res=lobby?2:1.3;
+        rigCache.set(car,{layers:B.layers(car,res),resolution:res});
+      }
+      const {layers}=rigCache.get(car),result=car.result,f=s.bike.fault;
       const a=result.layers["rear-wheel"],b=result.layers["front-wheel"];
       const left=a?a.x*2:116,right=b?b.x*2:356;
       const center=(right+left)/2,base=Math.max(a?.b||0,b?.b||0)*2+2||result.all.b*2+2;
@@ -340,8 +344,8 @@
       const factor=width/Math.max(325,result.all.w*2);
       const angle=s.x/E.M*1.428,step=Math.sin(angle*2),braking=s.brake/24;
       const tilt=s.pitch*Math.PI/180000+(f.has("wing")&&s.loose?step*.09:0);
-      const lift=(ghost?ghostLift(s):s.z/E.M*px)+(f.has("wheel")?Math.abs(step)*7*factor:0);
-      const bounce=lobby?Math.sin(now*2.3)*2:0;
+      const lift=s.z/E.M*px+(f.has("wheel")?Math.abs(step)*7*factor:0);
+      const bounce=lobby?Math.sin(now*2.3)*3:0;
       const charge=s.charge/s.bike.full;
       c.save();c.globalAlpha=alpha;
       const flying=s.flap&&s.glide<s.bike.hang;
@@ -370,7 +374,13 @@
           if(id==="feet"&&f.has("feet"))c.translate(12*step,-12*Math.abs(step));
         }
         if(["body","wing","eye","beak","other"].includes(id)){
-          c.translate(braking*(f.has("saddle")?32:3),charge*15+step*2+(f.has("hover")?-10-step*8:0)+bounce);
+          // Charge reads in the pose. Lean from the saddle without squashing art.
+          const seat=result.layers.saddle;
+          const ax=seat?seat.x*2:193,ay=seat?seat.y*2:188;
+          c.translate(ax,ay);
+          c.rotate(charge*(id==="wing"?.067:.184));
+          c.translate(-ax,-ay);
+          c.translate(braking*(f.has("saddle")?32:3),charge*25+step*2+(f.has("hover")?-10-step*8:0)+bounce);
         }
         if(id==="wing"&&f.has("wing"))c.translate(0,-12*step);
         if(id==="beak"){
@@ -380,11 +390,6 @@
         c.drawImage(cv,part.x,part.y,part.w,part.h);c.restore();
       }
       c.restore();
-      if(!lobby && charge>0){
-        const w=width*.62;
-        box(x-w/2-2,y+8,w+4,10,4,ink);
-        box(x-w/2,y+10,Math.max(w*charge,4),6,3,charge>=1?"#61ffd0":gold);
-      }
       if(!lobby && flying){
         group(x+width*.48,y-lift-width*.56,width/130,()=>{
           path("M0 -8Q38 -5 43 -29Q49 -51 34 -46Q22 -42 31 -34M1 -13Q25 -19 17 -31",null,cream,3);
@@ -399,13 +404,15 @@
       text(str,x,y,fs,cream);
     }
     function showLobby(car,s){
-      sea=small?291:288;deck=419;back=365;cam=0;theme=scenery[0];night=false;
+      sea=348;deck=551;back=488;cam=0;theme=scenery[0];night=false;
       sky(true);shoreline(true,[]);
-      const width=Math.min(W*(small?.532:.37),433);
-      const x=W*(small?.686:.644);
-      if(!small)startLine(x-width*.583,true);
-      garland(W*.598,-10,W*1.03,11,42);
-      garland(-12,31,W*.199,-13,23);
+      const width=Math.min(W*.445,515);
+      const x=W*.667;
+      garland(W*.57,45,W*1.03,38,67);
+      garland(-12,42,W*.278,35,47);
+      c.save();c.globalAlpha=.55;
+      checkered(x-width*.55,back+7,32,deck-back+10,10);
+      c.restore();
       rider(car,s,x,deck,width,1,true);
       if(W>925){
         group(W*.12,back,1,()=>{
@@ -417,18 +424,17 @@
     }
     // Three fixed lanes. An occupied lane can hold any number of recordings.
     // All physics positions stay on the same world X axis, including the start line.
-    const laneGap=112;
-    // Keep lower-lane jumps out of the player's line of sight. Scale only
-    // the perspective height, never longitudinal distance, collision or timing.
-    const ghostLift=s=>Math.min(27,s.z/E.M*px*.59);
+    // A lane is a translation only. All three use the same scale in both axes.
+    const laneGap=170;
     const stamps=new WeakMap();
     function packRider(e,s,x,y,size,alpha){
       const car=e.car;
-      if(!stamps.has(car))stamps.set(car,B.thumbnail(car,86));
+      if(!stamps.has(car))stamps.set(car,B.thumbnail(car,132));
       const image=stamps.get(car),result=car.result,a=result.layers["rear-wheel"],b=result.layers["front-wheel"];
-      const mid=a&&b?(a.x+b.x):240,bottom=(a&&b?Math.max(a.b,b.b):result.all.b)*2;
+      const mid=(a?a.x:58)+(b?b.x:178),bottom=(a&&b?Math.max(a.b,b.b):result.all.b)*2+2;
       const k=size/Math.max(325,result.all.w*2);
-      c.save();c.globalAlpha=alpha;c.translate(x,y-ghostLift(s));c.rotate(s.pitch*Math.PI/180000);
+      c.save();c.globalAlpha=alpha;c.translate(x,y-s.z/E.M*px-70*k);c.rotate(s.pitch*Math.PI/180000);
+      c.translate(0,70*k);
       c.drawImage(image,-mid*k,-bottom*k,480*k,360*k);c.restore();
     }
     function showField(state,screen,size){
@@ -439,7 +445,7 @@
       for(let i=0;i<session.ghosts.length;i++){
         const g=session.ghosts[i],x=screen(g.s.x),at=screen(g.record.cm*E.CM);
         const lane=g.lane,col=palette[i%2];
-        if(at>=0&&at<W-6&&phase!=="count"){
+        if(g.s.reason!=="out"&&at>=0&&at<W-6&&phase==="race"){
           const cell=Math.floor(at/92);
           if(!marks.has(cell)){
             marks.add(cell);flag(at,back,col,(g.record.cm/100).toFixed(1),.76);
@@ -458,22 +464,22 @@
       const labels=[];
       for(const {members,lane,count} of groups.values()){
         const y=deck+lane*laneGap;
-        const width=Math.min(82,size*.75);
+        const width=size;
         // Only the centre lane is fully opaque. Keep the lower lane behind the player.
         for(let k=members.length-1;k>=0;k--){
           const {i,g,x}=members[k];
           const alpha=g.s.reason?Math.max(0,.64-(p.t-g.s.t)/54):k===0?.85:.58;
           if(dense)packRider(entries[i],g.s,x,y,width,alpha);
-          else rider(entries[i].car,g.s,x,y,width,alpha,false,true);
+          else rider(entries[i].car,g.s,x,y,width,alpha);
         }
         const {i,g,x}=members[0],short=Array.from(entries[i].display).slice(0,5).join("");
         const str=count>1?short+" +"+(count-1):short;
-        const atX=x-width*.99,atY=y-width*.38;
+        const atX=x-width*1.08,atY=y-width*.38;
         if(!labels.some(pos=>pos.lane===lane&&Math.abs(pos.x-atX)<99)){
           labels.push({x:atX,y:atY,lane,str,col:palette[i%2]});
         }
       }
-      for(const a of labels)label(a.x,a.y,a.str,a.col,small?16:13);
+      for(const a of labels)label(a.x,a.y,a.str,a.col,small?19:15);
       for(let i=0;i<4;i++){
         if(!off[i])continue;
         const y=deck+(i>=2?1:-1)*laneGap-24;
@@ -483,64 +489,58 @@
     function drawObstacles(list,screen,offset){
       c.save();
       c.translate(0,offset);
-      if(offset){
-        c.globalAlpha=.73;
-        c.translate(0,deck);c.scale(1,.57);c.translate(0,-deck);
-      }
+      if(offset)c.globalAlpha=.86;
       for(const o of list)obstacle(o,screen(o.x));
       c.restore();
     }
     function showRace(state){
-      const {session,car,visible,guide,phase}=state;
+      const {session,car,visible,phase}=state;
       const p=session.player,t=p.t/E.HZ;
-      sea=158;deck=338;back=192;
-      cx=W*(small?.241:.24);
-      px=Math.min(53,W/22);
-      cam=p.x/E.M*px;
-      const index=Math.floor(p.x/E.M/450)%3;
+      sea=123;back=158;deck=back+2*laneGap-21;
+      px=W/E.VIEW;
+      cam=session.camera/E.M*px;
+      const screen=pos=>(pos-session.camera)/E.M*px+E.REAR*px;
+      cx=screen(p.x);
+      const index=Math.floor(session.camera/E.M/450)%3;
       theme=scenery[index];night=index===2;
-      sky(false);
-      const screen=pos=>cx+(pos-p.x)/E.M*px;
-      const obstacles=[];
-      for(let o=p.last||p.obstacle;screen(o.x)<W+px;o=E.next(o)){
-        if(screen(o.end)>-px)obstacles.push(o);
+      const size=px*2.76;
+      const intro=phase==="intro"||phase==="pause"&&state.holdIntro;
+      c.save();
+      if(intro&&!reduce.matches){
+        // Move the camera over the actual grid. The chosen rig, wheels,
+        // start markings and other riders all share the same world transform.
+        const u=clamp((state.intro-.45)/.55,0,1);
+        const blend=1-u*u*(3-2*u);
+        const zoom=1+blend*(3.85+state.intro*.32);
+        c.translate(cx+(W*.54-cx)*blend,H*.5);
+        c.scale(zoom,zoom);
+        c.translate(-cx,-(H*.5+(deck-size*.37-H*.5)*blend));
       }
+      sky(false);
+      const obstacles=E.inView(session.camera-(E.REAR+1)*E.M,session.camera+(E.VIEW-E.REAR+1)*E.M);
       const gaps=obstacles.filter(o=>o.kind==="gap").map(o=>[screen(o.x),screen(o.end)]);
       shoreline(false,gaps);
-      if(screen(0)>-110){
+      if(screen(0)>-280){
         startLine(screen(0),false);
         garland(screen(0)-276,7,screen(0)+251,-10,45);
       }
-      const size=clamp(px*2.4,86,128);
-      let marker=Math.max(50,Math.ceil((p.x/E.M-cx/px)/50)*50);
+      let marker=Math.max(50,Math.ceil((session.camera/E.M-E.REAR)/50)*50);
       for(;screen(marker*E.M)<W+40;marker+=50){
         const x=screen(marker*E.M);
         if(!gaps.some(([l,r])=>x>=l-14&&x<=r+14))flag(x,back,green,marker+"m",.86);
-      }
-      if(guide){
-        const o=p.obstacle;
-        if(!["net","boost"].includes(o.kind)){
-          const d=screen(o.x);
-          const start=d-px*(o.kind==="gap"?3.5:4.7);
-          const stop=d-px*(o.kind==="gap"?1.25:2.25);
-          box(start,deck+8,stop-start,9,4,"#007664");
-          for(let i=start+10;i<stop-6;i+=15){
-            line(i-4,deck+14,i,deck+10,cream,2);line(i,deck+10,i+4,deck+14,cream,2);
-          }
-        }
       }
       drawObstacles(obstacles,screen,-laneGap);
       drawObstacles(obstacles,screen,laneGap);
       if(visible)showField(state,screen,size);
       drawObstacles(obstacles,screen,0);
-      const lost=p.reason && p.reason!=="stop";
-      const progress=lost?clamp(state.impact/.52,0,1):0;
-      if(lost){
-        const gap=p.reason==="gap";
-        c.save();c.translate(cx,deck);c.translate(progress*px*.6,(gap?1:-.6)*progress*px);
-        c.rotate(progress*(gap?1.12:-.87));c.translate(-cx,-deck);
-        rider(car,p,cx,deck,size,1);
-        c.restore();
+      const hit=p.event?.id==="retry"&&p.t-p.event.t<42;
+      if(hit&&!reduce.matches){
+        const gap=p.event.kind==="gap",progress=(p.t-p.event.t)/42;
+        const recoil=Math.sin(progress*Math.PI)*(1-progress);
+        c.save();c.translate(cx,deck);c.translate(0,(gap?1:-.46)*recoil*px);
+        c.rotate(recoil*p.event.direction*.52);c.translate(-cx,-deck);
+        rider(car,p,cx,deck,size,1);c.restore();
+        c.save();c.globalAlpha=1-progress;
         for(let i=0;i<13;i++){
           const a=i*17.17;
           const u=cx+Math.sin(a)*progress*(53+i*5);
@@ -550,6 +550,7 @@
             box(-6,-3,12,6,2,gap?cream:i%3?gold:red,ink,1);
           })
         }
+        c.restore();
       } else {
         rider(car,p,cx,deck,size,1);
         if(!p.z&&p.v>6*E.V&&!reduce.matches){
@@ -563,11 +564,12 @@
           const y=deck-size*.81-p.z/E.M*px-23-(p.t-event.t)*.26;
           label(cx+size*.62,y,messages[event.id],["hard","feet","axle"].includes(event.id)?"#b93b24":green,small?19:16);
         }
-        if(phase==="count"||p.t<110)label(cx+size*.64,deck-size*.39,"你",red,small?19:16);
+        if(phase==="count")label(cx+size*.78,deck-size*.38,"你","#c43a20",17);
       }
+      c.restore();
     }
     function draw(state,time){
-      size();c.setTransform(scale,0,0,scale,0,0);
+      size(state.phase==="ready");c.setTransform(scale,0,0,scale,0,0);
       c.lineJoin="round";c.lineCap="round";c.imageSmoothingQuality="high";
       now=reduce.matches?0:state.phase==="ready"?time*.001:state.session.player.t/E.HZ;
       if(state.phase==="ready")showLobby(state.car,state.session.player);

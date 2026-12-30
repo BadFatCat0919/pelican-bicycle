@@ -2,7 +2,8 @@
 // Opponents are played by the same engine as any recording imported by a player.
 const fs=require("node:fs"), path=require("node:path"), E=require("../docs/engine.js");
 function ride(bike,until=600,style=0,name="Test"){
-  const run=E.race(bike),s=run.player;
+  // Styles 1 and 2 are the already published v1 performances.
+  const run=E.race(bike,[],style?1:E.RULES),s=run.player;
   while(!s.reason && s.t<until*E.HZ){
     const o=s.obstacle, d=(o.x-s.x)/E.M, v=s.v/E.V;
     let mask=E.DRIVE;

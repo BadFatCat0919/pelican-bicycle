@@ -7,7 +7,7 @@ const R=require("../docs/records.js"), E=require("../docs/engine.js");
 const serve=require("./serve.cjs");
 const {demos}=require("./riders.cjs");
 const render=process.env.PELICAN_SCREENSHOTS;
-const width=1360,height=900;
+const width=1440,height=810;
 async function main() {
   const server=serve().listen(0,"127.0.0.1");await once(server,"listening");
   const site="http://127.0.0.1:"+server.address().port+"/";
@@ -17,13 +17,17 @@ async function main() {
     const errors=[];
     const newPage=async()=>{
       const p=await browser.newPage({viewport:{width,height}});
-      p.setDefaultTimeout(7000);
+      p.setDefaultTimeout(11000);
       p.on("pageerror",error=>errors.push(error.message));
       p.on("console",m=>{if(m.type()==="error"&&!m.text().includes("favicon"))errors.push(m.location().url+" "+m.text().slice(0,150))});
       return p;
     };
     const snap=async(p,file)=>{
       if(render)await p.screenshot({path:path.join(render,file+".png"),fullPage:true});
+      if(render&&["home","two","jump"].includes(file)){
+        const out={home:"preview",two:"lights",jump:"race"}[file];
+        await p.screenshot({path:path.join(render,out+".jpg"),quality:88});
+      }
     };
     const p=await newPage();
     await p.clock.install({time:new Date("2026-01-01T01:00:00Z")});
@@ -40,22 +44,54 @@ async function main() {
     await p.locator("#panel input").fill("飞行小队");
     await p.locator("#panel input").press("Enter");
     await p.keyboard.down("ArrowRight");
-    await advance(1000);
+    await advance(500);
+    assert.equal(await phase(p),"intro");await snap(p,"intro");
+    await advance(1400);
     assert.equal(await phase(p),"count");
     assert.equal(await p.locator("#distance").textContent(),"0.0");
     await snap(p,"count");
-    await advance(3900);
+    assert.equal(await p.locator("#count").getAttribute("data-signal"),"3");
+    await advance(800);await snap(p,"two");
+    assert.equal(await p.locator("#count").getAttribute("data-signal"),"2");
+    await advance(800);
+    assert.equal(await p.locator("#count").getAttribute("data-signal"),"1");
+    await advance(600);await snap(p,"go");
+    assert.equal(await p.locator("#count").getAttribute("data-signal"),"go");
+    await advance(2510);
     assert.equal(await phase(p),"race");
     const metres=async()=>Number(await p.locator("#distance").textContent());
     assert.ok(await metres()>11 && await metres()<15);
-    if(render)await p.locator("#cabinet").screenshot({path:path.join(render,"approach.jpg"),quality:91});
+    await snap(p,"approach");
+    // Measure the three outlines on the real canvas, including the outer
+    // lanes. Identical physics alone would not catch a squashed drawing.
+    const outlines=await p.evaluate(()=>{
+      const canvas=document.getElementById("scene"),w=canvas.width,h=canvas.height;
+      const pixels=canvas.getContext("2d").getImageData(0,0,w,h).data;
+      return [307,477,647].map(ground=>{
+        const ys=[],xs=[];
+        for(let y=Math.floor((ground-42)*h/720);y<(ground+5)*h/720;y++){
+          for(let x=Math.floor(w*.75);x<w*.91;x++){
+            const i=4*(y*w+x);
+            if(pixels[i]<90&&pixels[i+1]<130){ys.push(y);xs.push(x)}
+          }
+        }
+        return {w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys),y:Math.max(...ys)};
+      });
+    });
+    const [top,middle,bottom]=outlines;
+    assert.ok(middle.h>20&&middle.w>42,JSON.stringify(outlines));
+    for(const rect of [top,bottom]){
+      assert.ok(Math.abs(rect.w-middle.w)<3&&Math.abs(rect.h-middle.h)<3,JSON.stringify(outlines));
+    }
+    assert.ok(Math.abs((middle.y-top.y)-(bottom.y-middle.y))<3);
+    console.log("PASS equal lane spacing and identical crate dimensions",outlines);
     await p.keyboard.down("Space");
-    await advance(750);
+    await advance(750);await snap(p,"charge");
     assert.ok(await metres()>18 && await metres()<22);
     await p.keyboard.up("Space");
     await advance(360);await p.keyboard.up("ArrowRight");
     await snap(p,"jump");
-    if(render)await p.locator("#cabinet").screenshot({path:path.join(render,"race.jpg"),quality:91});
+
     await p.keyboard.press("p");
     const atPause=await metres();await advance(800);
     assert.equal(await metres(),atPause);
@@ -78,6 +114,35 @@ async function main() {
     await click(p,"history");assert.match(await p.locator("#panel").innerText(),/飞行小队/);
     await click(p,"close");await p.keyboard.press("r");
     await advance(200);assert.equal(await p.locator("#distance").textContent(),"0.0");
+    await advance(600);await p.keyboard.press("p");await click(p,"quit");
+    await click(p,"practice");
+    await p.keyboard.down("ArrowRight");await advance(8200);
+    assert.equal(await phase(p),"race");
+    assert.ok((await metres())>21&&(await metres())<24);
+    await p.keyboard.up("ArrowRight");await p.keyboard.down("ArrowLeft");
+    for(let i=0;i<46&&(await metres())>11;i++)await advance(100);
+    await snap(p,"reverse");assert.ok((await metres())<=11);
+    await p.keyboard.up("ArrowLeft");await p.keyboard.down("ArrowRight");
+    for(let i=0;i<50&&(await metres())<14;i++)await advance(100);
+    await p.keyboard.down("Space");
+    for(let i=0;i<70&&(await metres())<21;i++)await advance(50);
+    await p.keyboard.up("Space");await advance(1150);
+    assert.ok((await metres())>26,"distance after the retry "+(await metres()));
+    await p.keyboard.up("ArrowRight");await click(p,"stop");
+    await click(p,"back-home");
+    assert.equal(await p.locator("#total").innerText(),"2 名");
+    await click(p,"start");await advance(7600);
+    assert.equal(await phase(p),"race");
+    assert.ok(await p.locator("#offscreen").isVisible());
+    await snap(p,"offscreen");
+    await p.keyboard.press("p");const grace=await p.locator("#grace").textContent();
+    await advance(1200);await p.keyboard.press("p");await advance(10);
+    assert.ok(Math.abs(Number(await p.locator("#grace").textContent())-Number(grace))<.2);
+    await advance(3400);
+    assert.equal(await phase(p),"end");
+    assert.equal(await p.locator("#reason").innerText(),"掉队淘汰");
+    await snap(p,"eliminated");
+    console.log("PASS starting lights, reverse and retry in practice, restore rivals, pause dropout clock, elimination");
     await p.close();
     console.log("PASS keyboard charge, jump, pause, result, history, R, share and three-rider export");
 
@@ -114,14 +179,14 @@ async function main() {
     assert.equal(await q.locator("#total").innerText(),"3 名");
     const myArt=await q.evaluate(()=>window.PelicanVehicles.load().bike.art);
     assert.ok(myArt.includes("#b069e7")&&!myArt.includes("local notes"));
-    await q.setViewportSize({width:390,height:844});await q.waitForTimeout(100);
+    await q.setViewportSize({width:1152,height:720});await q.waitForTimeout(100);
     assert.ok(await q.evaluate(()=>document.body.scrollWidth<=innerWidth));
-    await snap(q,"phone");
+    await snap(q,"laptop");
     await q.getByText("飞行小队",{exact:true}).first().click();
     await q.getByRole("button",{name:"借骑这辆车"}).click();
     assert.equal(await q.locator("#bike-name").innerText(),"浪花号");
     await click(q,"start");
-    await q.waitForTimeout(120);await snap(q,"phoneStart");
+    await q.waitForTimeout(2000);await snap(q,"laptopStart");
     await q.close();
     const pack=await newPage();
     await pack.goto(site);await click(pack,"import");
@@ -134,7 +199,7 @@ async function main() {
     await pack.locator("#advance").click();
     await pack.getByText("1000 名",{exact:true}).waitFor({timeout:25000});
     await pack.keyboard.down("ArrowRight");
-    await pack.waitForTimeout(550);
+    await pack.waitForTimeout(2050);
     await snap(pack,"crowd");
     assert.equal(await pack.locator("#splits").innerText().then(v=>v.includes("上道 500 人")),true);
     await pack.waitForFunction(()=>Number(document.getElementById("distance").textContent)>3);
@@ -147,7 +212,7 @@ async function main() {
     await pack.getByText("下载 1001 人比赛包").waitFor();
     await pack.close();
     console.log("PASS 1,000 rivals on two ghost lanes, IndexedDB restore, rank 1001, grouped re-export");
-    console.log("PASS independent browser import, all sample bikes, invalid SVG, custom car, loan and phone layout");
+    console.log("PASS independent browser import, all sample bikes, invalid SVG, custom car, loan and desktop layout");
 
     const t=await newPage();
     const [a,b]=demos();

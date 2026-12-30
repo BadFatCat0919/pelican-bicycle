@@ -54,6 +54,7 @@
       }
       if(r.map.length>map.length)map=r.map;
       const row={name,bike:catalog.get(desc),ticks,cm,reason,keys};
+      if(r.version!==E.RULES)row.version=r.version;
       if(r.uid)row.uid=r.uid;
       const e=published.get(r);
       if(e){
@@ -77,7 +78,7 @@
     if(v.format==="pelican-race/1")return {rows:v.runs,expand:r=>r};
     const {version,course,seed,map,bikes}=v;
     requireThat(v.format==="pelican-race/2"&&Array.isArray(map)&&map.length<2500&&Array.isArray(bikes));
-    requireThat(version===E.RULES&&course===E.COURSE&&seed===E.SEED,"比赛包的赛道与本期不一致。");
+    requireThat((version===1||version===E.RULES)&&course===E.COURSE&&seed===E.SEED,"比赛包的赛道与本期不一致。");
     let longest=0;
     for(const r of v.runs){
       requireThat(r && Number.isSafeInteger(r.cm)&&r.cm>=0&&r.cm<=E.maxTicks*12);
@@ -89,7 +90,7 @@
     const expand=r=>{
       requireThat(Number.isSafeInteger(r.bike)&&r.bike>=0&&r.bike<bikes.length);
       let n=0;while(n<map.length && map[n][0]<=r.cm+3600)n++;
-      return {...r,version,course,seed,bike:bikes[r.bike],map:map.slice(0,n)};
+      return {...r,version:r.version??version,course,seed,bike:bikes[r.bike],map:map.slice(0,n)};
     };
     return {rows:v.runs,expand,posts:true};
   }

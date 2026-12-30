@@ -40,12 +40,12 @@
     const graph=svg(el,"svg",{viewBox:"0 0 88 82","aria-hidden":true});
     const at=(k,r)=>[44+r*Math.sin(k*Math.PI*.4),43-r*Math.cos(k*Math.PI*.4)];
     const pts=values=>values.map((v,k)=>at(k,v*.39).join(",")).join(" ");
-    for(const v of [100,65,32])svg(graph,"polygon",{points:pts(Array(5).fill(v)),fill:"none",stroke:"#b3cfc9","stroke-width":1.3});
+    for(const v of [100,65,32])svg(graph,"polygon",{points:pts(Array(5).fill(v)),fill:"none",stroke:"#6c8189","stroke-width":1.3});
     for(let i=0;i<5;i++){
-      const [x,y]=at(i,39);svg(graph,"line",{x1:44,y1:43,x2:x,y2:y,stroke:"#b3cfc9","stroke-width":1});
+      const [x,y]=at(i,39);svg(graph,"line",{x1:44,y1:43,x2:x,y2:y,stroke:"#6c8189","stroke-width":1});
     }
-    svg(graph,"polygon",{points:pts(car.sheet.scores),fill:"#49ceae66",stroke:"#007568","stroke-width":2.2});
-    car.sheet.scores.forEach((v,k)=>{const [x,y]=at(k,.39*v);svg(graph,"circle",{cx:x,cy:y,r:2.7,fill:"#007568",stroke:"#fffef7","stroke-width":1})});
+    svg(graph,"polygon",{points:pts(car.sheet.scores),fill:"#ffdc4845",stroke:"#ffdf44","stroke-width":2.2});
+    car.sheet.scores.forEach((v,k)=>{const [x,y]=at(k,.39*v);svg(graph,"circle",{cx:x,cy:y,r:2.7,fill:"#ffdf44",stroke:"#fffef7","stroke-width":1})});
     el.title=axes.map((a,i)=>a+" "+car.sheet.scores[i]).join("  ·  ");
   }
   const compare=(a,b)=>b.run.cm-a.run.cm || a.run.ticks-b.run.ticks;
@@ -106,7 +106,7 @@
     }
     async function loadHeat(){
       state.loading=true;
-      const controls=[...document.querySelectorAll("#paddock button,#start")];
+      const controls=[...document.querySelectorAll("#paddock button,#start,#practice,.bar button")];
       controls.forEach(b=>b.disabled=true);
       try{
         const saved=await Heat.load((i,n)=>toast("核对上次阵容 "+i+" / "+n));
@@ -130,7 +130,6 @@
     }
     function refresh(){
       const {car}=state;
-      $("bike-art").replaceChildren(B.thumbnail(car));
       $("bike-name").textContent=car.label;
       const warning=car.bike.faults[0];
       $("bike-info").classList.toggle("warn",!!warning);
@@ -146,10 +145,10 @@
         const item=button(list,"",()=>showDetails(e));
         item.title="查看 "+e.display+" 的轨迹";
         const portrait=block(item,"portrait");portrait.append(B.thumbnail(e.car));
-        portrait.style.background=["#ddf4e6","#ede8ff","#f9e7ce"][i];
+        portrait.dataset.lane=String(i);
         const a=block(item,"flex");
         node(a,"span","name",e.display);
-        node(a,"strong","",R.metres(e.run.cm)).style.color=PelicanScene.palette[i];
+        node(a,"strong","",R.metres(e.run.cm));
         node(a,"small","",(i?"下道":"上道")+" · "+names[e.source]);
       });
       if(n>2)button(list,"+"+(n-2)+" 名",()=>listPanel("demo"),"others");
@@ -183,29 +182,29 @@
       if(mine!==page)button(panel,"跳到我的位置",()=>ranking(rows,mine),"link aqua");
       for(const r of rows.slice(page*20,page*20+20)){
         const line=block(panel,"row rank-line"+(r.me?" ok":""));
-        node(line,"strong","",r.position+"　"+r.run.name+(r.me?"（你）":""));
+        node(line,"strong","",r.position+"　"+r.run.name+(r.me?"（你）":"")+(r.run.reason==="out"?" · 淘汰":""));
         node(line,"small","",R.metres(r.run.cm)+" · "+time(r.run.ticks));
       }
     }
     function rules(){
       open("怎么骑");
       const sections=[
-        ["从同一条线出发","起点都是 0 米，倒数结束后大家同时计时。你独占中道，历史骑手自动分在上、下两道。同道可重叠，不会挡车。三道的每一处障碍都完全对齐。谁骑得远谁赢，距离相同则用时短的领先。"],
-        ["先学会过第一个木箱","按住 → 或 D 加速。离木箱约 10 米时按住空格蓄力，前轮进入绿色标线时松开起跳。轻点是小跳，长按约半秒能蓄满。手机可同时按蹬车和蓄力。"],
-        ["落得稳，才骑得快","地面按 ← 或 A 刹车。腾空后用 ← 抬头、→ 压头，调平再松手。空中再按一次空格可短暂兜风减速。低头太多会损速，平稳着陆有小加速。"],
-        ["看清路面","跳过木箱、货箱、浮标和断桥。别跳进晾着的渔网。轮子着地经过绿色箭头会加速。越过对手的纪录旗仍可继续骑。"],
-        ["随时再来","R 重新发车，P 或 Esc 暂停，G 隐藏对手。按「收车结算」也能留下轨迹。只比距离，不限时。"]
+        ["并排发车","你骑中道。上、下两道的历史对手和你一起从 0 米出发，红灯亮完，绿灯开赛。倒数时就能按住 → 或 D。"],
+        ["看障碍有多高","矮箱短按空格，浮标蓄久一点，双层货箱等鹈鹕俯身到底。松开空格才起跳，尽量在最高点越过障碍。过断桥先带足速度，遇到晾渔网就贴地骑。"],
+        ["没跳过去，再试一次","按住 ← 或 A 刹停，再继续按就会倒车。退远些，按 → 重新助跑。倒车不扣最远成绩。单人练习可以随时重试。"],
+        ["腾空和落地","空中按 ← 抬头，→ 压头。调平后松开，平稳着陆能加速。空中再按一次空格可以短暂兜风。"],
+        ["别掉队","镜头跟着领骑者。整车落到镜头外，连续 3 秒没追上就会淘汰。回到镜头内重新计时，历史骑手也一样。超过对手的纪录后仍能继续骑。"],
+        ["快捷键","R 重新发车，P 或 Esc 暂停，G 隐藏对手。点「收车结算」保存这局。"]
       ];
       for(const [h,p] of sections){node(panel,"h3","",h);note(panel,p)}
       const actions=block(panel,"actions");
       button(actions,"知道了",close,"primary");
-      button(actions,state.guide?"关闭起跳提示":"打开起跳提示",()=>{state.guide=!state.guide;B.store.set("guide",state.guide);rules()});
       button(actions,"规则与数据",policy);
     }
     function policy(){
       open("规则与数据");
       node(panel,"h3","","南风栈桥 · 第 01 期");
-      note(panel,"所有人共用同一张无限地图、同一个起点。你在正中，上下两道可容纳多位历史对手。人多时画面合并密集的名字，完整排名保留每位骑手。离开窗口会暂停所有车辆。实时距离差按你的车与对手此刻的车轴位置计算。最终按最远距离和用时比较。");
+      note(panel,"所有人共用同一张无限地图、同一个起点。你在正中，上下两道可容纳多位历史对手。人多时画面合并密集的名字，完整排名保留每位骑手。镜头覆盖 30 米，落后领骑者超过 15 米且持续 3 秒即淘汰。实时距离按车轴中点计算，最终比较最远距离，再比用时。离开窗口会暂停所有车辆。");
       node(panel,"h3","","我的车和成绩存在哪里");
       note(panel,"车、昵称、发车阵容、最佳成绩和最近 6 局保存在当前浏览器。清除站点数据会清空这些内容。单局超过 30 分钟或 3 万次操作变化仍能继续骑，但无法保存和导出，请提前收车。");
       node(panel,"h3","","主动分享才会公开");

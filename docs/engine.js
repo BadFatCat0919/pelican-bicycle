@@ -1,15 +1,18 @@
-/* Southwind Pier · ruleset 1. Everything here runs identically without a DOM. */
+/* Southwind Pier · ruleset 2. Version 1 rides keep their original collision rules. */
 (function (root) {
   "use strict";
   const HZ = 120;
   // x and z are fixed point. v is distance per tick, 100 acceleration units = 1 m/s².
   const V = HZ * 100, M = HZ * V, CM = M / 100;
   const DRIVE = 1, BRAKE = 2, JUMP = 4;
-  const COURSE = "southwind-01", SEED = 733109, RULES = 1;
+  const COURSE = "southwind-01", SEED = 733109, RULES = 2;
+  // The camera sees 30 m on every monitor. At 15 m behind the leader the
+  // whole bike, including its front wheel, has gone past the left edge.
+  const VIEW=30, REAR=13.5, OUT=15*M, GRACE=3*HZ;
   const maxTicks = HZ * 60 * 30, maxChanges = 30000;
   const faults = ["feet","saddle","wing","wheel","reverse","axle","floor","hover","mouth"];
   const names = {box:"木箱",gap:"断桥",buoy:"浮标",stack:"双层货箱",boost:"顺风带",net:"晾渔网"};
-  const fail = {box:"撞上木箱",gap:"掉进海里",buoy:"撞上浮标",stack:"撞上货箱",net:"被渔网捞走",stop:"主动收车"};
+  const fail = {box:"撞上木箱",gap:"掉进海里",buoy:"撞上浮标",stack:"撞上货箱",net:"被渔网捞走",stop:"主动收车",out:"掉队淘汰"};
   const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
   const valid = (ok,msg="轨迹数据格式不正确。") => { if (!ok) throw Error(msg); };
   const first = [
@@ -48,17 +51,34 @@
     for (let o=next();o.cm<=distance+3600;o=next(o)) out.push([o.cm,o.kind,o.width,o.height]);
     return out;
   }
+  // One index for the heat. Reversing a kilometre takes no more history
+  // per participant than reversing a metre. Rendering can seek independently.
+  const road=[];
+  function at(index){
+    if(index<0)return null;
+    while(road.length<=index)road.push(next(road.at(-1)));
+    return road[index];
+  }
+  function inView(from,to){
+    while(!road.length||road.at(-1).x<to)at(road.length);
+    let i=0,j=road.length;
+    while(i<j){const k=(i+j)>>>1;if(road[k].end<from)i=k+1;else j=k}
+    const list=[];
+    while(i<road.length&&road[i].x<=to)list.push(road[i++]);
+    return list;
+  }
   function stats(scores) {
     return [1.25+scores[0]*.031,18.5+scores[1]*.215,.85-scores[2]*.0045,
       .16+scores[3]*.0038,12+scores[4]*.147];
   }
-  function start(profile) {
+  function start(profile,rules=RULES) {
     const [a,top,charge,hang,tolerance] = stats(profile.scores);
     return {
-      t:0,x:0,v:0,z:0,vz:0,pitch:0,input:0,charge:0,brake:0,
+      rules,t:0,x:0,bestX:0,v:0,z:0,vz:0,pitch:0,input:0,charge:0,brake:0,
       glide:0,flap:false,used:false,delay:0,loose:0,bounced:false,
       boost:0,bumps:0,perfect:0,cleared:0,obstacle:next(),pad:-1,
       reason:"",last:null,event:null,
+      outTicks:0,stun:0,misses:0,furthest:-1,
       bike:{acc:Math.round(a*100),top:Math.round(top*V/3.6),
         full:Math.round(charge*HZ),hang:Math.round(hang*HZ),
         tolerance:Math.round(tolerance*1000),fault:new Set(profile.faults)}
@@ -96,6 +116,11 @@
     const b = s.bike, f = b.fault;
     const right = !!(input & DRIVE), left = !!(input & BRAKE);
     const down = !!(input & JUMP), wasDown = !!(s.input & JUMP);
+    if(s.stun){
+      s.stun--;s.x=Math.max(0,s.x+s.v);s.input=input;
+      if(!s.stun)s.v=0;
+      return;
+    }
     // An integer triangle wave tied to wheel rotation, never to the rendering clock.
     const wave = 100 - Math.abs(Math.floor(s.x/(CM*.55))%400-200);
     if (s.loose) s.loose--;
@@ -117,7 +142,7 @@
     if (s.z || s.vz) {
       const active = s.flap && ++s.glide<=b.hang && (!f.has("mouth") || s.glide>13);
       s.vz -= active ? 520 : 1220;
-      if (active) s.v = Math.max(0,s.v-(f.has("reverse")?1080:320));
+      if (active) s.v = Math.sign(s.v)*Math.max(0,Math.abs(s.v)-(f.has("reverse")?1080:320));
       s.z += s.vz;
       if (right !== left) s.pitch = clamp(s.pitch+(right?390:-390),-55000,55000);
       else s.pitch -= Math.trunc(s.pitch/98);
@@ -129,25 +154,49 @@
       if (slip && (s.input !== input || wave<23)) flash(s,"feet");
       if (left && s.brake===16 && f.has("saddle")) flash(s,"saddle");
       const drive = right ? (s.charge && s.v>b.top*.95 ? Math.min(0,power) : power) : -72;
-      s.v = Math.max(0,s.v+(left ? -880 : drive)-(s.charge ? 94 : 0));
+      if(s.rules>=2&&s.v<=0&&(left||s.v<0)){
+        // Brake to zero first. A held key then propels in that direction.
+        const reverse=left&&!right;
+        s.v=reverse?Math.max(-6*V,s.v-Math.max(440,b.acc)+(s.charge?94:0)):
+          Math.min(0,s.v+(right?980:110));
+      }else s.v = Math.max(0,s.v+(left ? -880 : drive)-(s.charge ? 94 : 0));
       const maxV = Math.round(b.top * (f.has("wheel") ? .93+wave/2000 : 1)) + (s.boost ? V*2 : 0);
       if (s.v>maxV) s.v = Math.max(maxV,s.v-640);
       s.pitch = Math.round(s.pitch*.85) + (f.has("saddle") ? s.brake*115 : 0);
     }
     s.x += s.v;
+    if(s.rules>=2&&s.x<0){s.x=0;s.v=0}
     s.input = input;
   }
+  function radius(o){return o.kind==="gap"?-24*CM:o.kind==="boost"?0:50*CM}
+  function rebound(s,o){
+    const back=s.v<0;
+    // Land on the side we entered from, including after a fall into water.
+    s.x=back?o.end+125*CM:o.x-125*CM;
+    s.v=(back?1:-1)*2*V;
+    s.z=s.vz=s.pitch=s.charge=s.delay=s.brake=s.boost=s.glide=0;
+    s.used=s.flap=s.bounced=false;
+    s.stun=18;s.misses++;flash(s,"retry");
+    s.event.kind=o.kind;s.event.direction=back?-1:1;
+    if(back){s.last=o;s.obstacle=at(o.index+1)}
+  }
   function collide(s) {
+    if(s.rules>=2&&s.last&&s.x<=s.last.end+radius(s.last)){
+      s.obstacle=s.last;s.last=at(s.obstacle.index-1);
+    }
     const o = s.obstacle;
     const gap = o.kind==="gap", pad = o.kind==="boost";
-    const radius = gap ? -24*CM : pad ? 0 : 50*CM;
-    if (s.x < o.x-radius) return;
-    if (s.x > o.end+radius) {
+    const r=radius(o);
+    if (s.x < o.x-r) return;
+    if (s.x > o.end+r) {
       s.last = o;
-      s.obstacle = next(o);
-      if (!pad) s.cleared++;
+      s.obstacle = s.rules===1?next(o):at(o.index+1);
+      if(o.index>s.furthest){
+        if(!pad)s.cleared++;
+        s.furthest=o.index;
+      }
     } else if (pad) {
-      if (!s.z && s.pad !== o.index) {
+      if (!s.z && s.pad < o.index && (s.rules===1||s.v>0)) {
         s.pad = o.index; s.boost = 110;
         s.v = Math.min(s.bike.top+2*V,s.v+2*V); flash(s,"boost");
       }
@@ -155,7 +204,10 @@
       const front = s.x <= (o.x+o.end)/2;
       const lowPoint = s.z - Math.round(s.pitch*(front?1:-1)*CM/1650);
       const hit = gap ? s.z<=0 : o.kind==="net" ? s.z>o.h : lowPoint<o.h;
-      if (hit) { s.reason = o.kind; flash(s,"crash"); }
+      if(hit){
+        if(s.rules===1){s.reason=o.kind;flash(s,"crash")}
+        else rebound(s,o);
+      }
     }
   }
   function tick(s,mask,training=false) {
@@ -163,36 +215,52 @@
     s.t++;
     ride(s,mask);
     if (!training) collide(s);
+    s.bestX=Math.max(s.bestX,s.x);
   }
   // A race has one clock. No offset, head start, rescaling, drafting or rider collision.
-  function race(profile,rivals=[]) {
-    const player = start(profile);
-    const ghosts = rivals.map((record,i)=>({record,s:start(record.bike),lane:i%2?1:-1,cursor:0,mask:0}));
+  function race(profile,rivals=[],rules=RULES) {
+    const player = start(profile,rules);
+    const ghosts = rivals.map((record,i)=>({record,s:start(record.bike,record.version),lane:i%2?1:-1,cursor:0,mask:0}));
     const changes = [];
+    const field={player,ghosts,step,changes,front:0,camera:0,active:ghosts.length+1};
+    function checkTail(s){
+      if(s.reason)return;
+      s.outTicks=field.front-s.x>OUT?s.outTicks+1:0;
+      if(s.outTicks>=GRACE){s.reason="out";flash(s,"out");field.active--}
+    }
     function step(mask) {
       if (player.reason) return;
       if (player.input!==mask && changes.length<=maxChanges) changes.push(player.t*8+mask);
       tick(player,mask);
+      let front=player.x,count=1;
       for (const g of ghosts) {
         if (g.s.reason) continue;
         const v = g.record.keys[g.cursor];
         if (Math.floor(v/8)===g.s.t) { g.mask=v%8; g.cursor++; }
         tick(g.s,g.mask);
         if (g.s.t===g.record.ticks && !g.s.reason) g.s.reason="stop";
+        if(!g.s.reason){front=Math.max(front,g.s.x);count++}
+      }
+      field.front=front;field.active=count;
+      field.camera=Math.max(front,field.camera-24*V);
+      if(rules>=2){
+        checkTail(player);
+        for(const g of ghosts)checkTail(g.s);
       }
     }
-    return {player,ghosts,step,changes};
+    return field;
   }
-  const distance = s => Math.floor(s.x/CM);
+  const location = s => Math.floor(s.x/CM);
+  const distance = s => Math.floor(s.bestX/CM);
   function finish(session,bike,name) {
     const {player:p,changes} = session;
     if (!p.reason) p.reason="stop";
     const cm = distance(p);
-    return {version:RULES,course:COURSE,seed:SEED,name,bike,ticks:p.t,cm,reason:p.reason,
+    return {version:p.rules,course:COURSE,seed:SEED,name,bike,ticks:p.t,cm,reason:p.reason,
       keys:changes.slice(),map:mapTo(cm)};
   }
   function verify(r) {
-    valid(r && r.version===RULES && r.course===COURSE && r.seed===SEED,"赛道或回放版本不匹配，请使用南风栈桥第 01 期。");
+    valid(r && (r.version===1||r.version===RULES) && r.course===COURSE && r.seed===SEED,"赛道或回放版本不匹配，请使用南风栈桥第 01 期。");
     valid(typeof r.name==="string" && r.name.length>0 && r.name.length<=32 && !/[\p{C}<>]/u.test(r.name));
     valid(Number.isSafeInteger(r.ticks) && r.ticks>0 && r.ticks<=maxTicks,"分享限 30 分钟以内的有效骑行。");
     valid(Number.isSafeInteger(r.cm) && r.cm>=0 && r.cm<=r.ticks*12);
@@ -210,17 +278,21 @@
     const expected = mapTo(r.cm);
     valid(expected.length===r.map.length && expected.every((o,i)=>Array.isArray(r.map[i]) && r.map[i].length===4 &&
       o.every((value,k)=>r.map[i][k]===value)),"赛道上的障碍与本期不一致。");
-    const s = start(b);
+    const s = start(b,r.version);
     mask=0;
     for (let i=0;s.t<r.ticks && !s.reason;) {
       if (Math.floor(r.keys[i]/8)===s.t) mask=r.keys[i++]%8;
       tick(s,mask);
     }
-    valid(s.t===r.ticks && (s.reason||"stop")===r.reason && distance(s)===r.cm,"重演的距离或结束原因不同，已跳过这条记录。");
+    // A file on its own has no live leader. A previous off-screen elimination
+    // ends its input stream. A new race judges dropout again against its own field.
+    const out=r.version>=2&&r.reason==="out"&&r.ticks>=GRACE;
+    valid(s.t===r.ticks && (s.reason||(out?"out":"stop"))===r.reason && distance(s)===r.cm,"重演的距离或结束原因不同，已跳过这条记录。");
+    if(out)s.reason="out";
     return s;
   }
-  const api = Object.freeze({HZ,V,M,CM,DRIVE,BRAKE,JUMP,COURSE,SEED,RULES,maxTicks,maxChanges,
-    faults,names,fail,stats,next,mapTo,start,tick,race,distance,finish,verify});
+  const api = Object.freeze({HZ,V,M,CM,DRIVE,BRAKE,JUMP,COURSE,SEED,RULES,maxTicks,maxChanges,VIEW,REAR,OUT,GRACE,
+    faults,names,fail,stats,next,inView,mapTo,start,tick,race,location,distance,finish,verify});
   if (typeof module!=="undefined" && module.exports) module.exports=api;
   else root.PelicanEngine=api;
 })(globalThis);

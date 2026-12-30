@@ -2,13 +2,13 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#fffaf0">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071d2a">
   <meta name="description" content="鹈鹕骑自行车大战。让 AI 画一辆属于你的鹈鹕自行车，和朋友的历史轨迹从 0 米同时发车，看谁骑得更远。">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' data: file:; connect-src https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>鹈鹕骑自行车大战 · 南风栈桥</title>
   <link rel="icon" href="logo.svg">
-  <link rel="stylesheet" href="game.css">
+  <link rel="stylesheet" href="game.css?v=0.2.0">
 </head>
 <body data-phase="ready">
   <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -26,36 +26,52 @@
     <symbol id="i-medal" viewBox="0 0 24 24"><path d="M6 3H18V10A6 6 0 0 1 6 10ZM6 5H2Q2 12 7 12M18 5H22Q22 12 17 12M12 16V21M7 21H17"/></symbol>
     <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 22C4 24 4 19 2 18M15 22v-3q0-2-1-2c4 0 7-2 7-7q0-3-2-4q1-2 0-4q-2 0-4 2q-3-1-6 0q-2-2-4-2q-1 2 0 4q-2 1-2 4q0 7 7 7q-1 0-1 2v3"/></symbol>
   </svg>
-  <header class="bar wrap">
+  <header class="bar">
     <a class="brand" href="./index.html"><img src="logo.svg" alt=""><span>鹈鹕骑自行车大战</span></a>
-    <nav>
-      <button class="link" id="help"><svg><use href="#i-help"/></svg><span>玩法</span></button>
-      <button class="link" id="sound" aria-label="开启音效" aria-pressed="false"><svg><use href="#i-mute"/></svg></button>
-      <a class="link github" href="https://github.com/BadFatCat0919/pelican-bicycle" target="_blank" rel="noopener noreferrer"><svg><use href="#i-github"/></svg><span>GitHub</span></a>
+    <nav aria-label="主菜单">
+      <button id="garage"><svg><use href="#i-bike"/></svg>试车棚</button>
+      <button id="board"><svg><use href="#i-flag"/></svg>公开赛场</button>
+      <button id="history"><svg><use href="#i-medal"/></svg><span id="best">我的成绩</span></button>
+      <button id="help">玩法</button>
+      <button class="utility" id="sound" aria-label="开启音效" aria-pressed="false"><svg><use href="#i-mute"/></svg></button>
+      <a class="utility" aria-label="GitHub 仓库" title="开源仓库" href="https://github.com/BadFatCat0919/pelican-bicycle" target="_blank" rel="noopener noreferrer"><svg><use href="#i-github"/></svg></a>
     </nav>
   </header>
-  <main class="wrap">
+  <main>
     <noscript>本游戏需要启用 JavaScript 才能骑行。</noscript>
     <section id="cabinet" aria-label="南风栈桥竞速赛场">
       <div class="screen" id="screen">
-        <canvas id="scene" width="1200" height="520" role="img" aria-label="南风栈桥，骑着自行车的鹈鹕停在海边起跑线上。"></canvas>
+        <canvas id="scene" width="1280" height="720" role="img" aria-label="南风栈桥，鹈鹕骑着自行车停在海边起跑线上。"></canvas>
         <section id="lobby">
-          <div class="ribbon"><svg><use href="#i-flag"/></svg>第 01 期 <b>·</b> 轨迹竞速</div>
-          <h1 data-text="南风栈桥">南风栈桥</h1>
-          <p>一起从 0 米出发，看谁骑得更远。</p>
-          <button class="go" id="start"><svg><use href="#i-play"/></svg>开始竞速 <kbd>Enter</kbd></button>
+          <div class="edition"><b>01</b> 轨迹竞速</div>
+          <h1>南风栈桥</h1>
+          <div class="track-name">SOUTHWIND PIER</div>
+          <div class="start-menu">
+            <button class="go" id="start">开始竞速 <kbd>Enter ↵</kbd></button>
+            <button id="practice">单人练习 <b>›</b></button>
+          </div>
         </section>
         <section id="race-ui" hidden aria-label="比赛数据">
-          <div class="status">
-            <div class="meter"><strong id="distance">0.0</strong> m <i></i><span id="timer">0:00.00</span></div>
-            <div class="meter velocity"><strong id="speed">0</strong> km/h</div>
-            <div class="spacer"></div>
-            <button class="hud-btn" id="ghost-toggle" aria-label="隐藏对手" aria-pressed="true" title="显示或隐藏对手 G"><svg><use href="#i-ghost"/></svg></button>
-            <button class="hud-btn" id="pause" title="暂停 P" aria-label="暂停"><svg><use href="#i-pause"/></svg></button>
+          <div id="closeup" hidden>
+            <div class="intro-plate"><span id="intro-rider"></span><strong id="intro-name"></strong></div>
           </div>
-          <div id="cue"></div>
+          <div class="status">
+            <div class="telemetry">
+              <div class="metres"><strong id="distance">0.0</strong> m</div>
+              <span id="timer">0:00.00</span><i></i><span id="place"></span>
+            </div>
+            <div class="velocity"><strong id="speed">0</strong> km/h</div>
+            <div class="in-game">
+              <div id="live" hidden><button id="stop">收车结算</button></div>
+              <button id="ghost-toggle" aria-label="隐藏对手" aria-pressed="true" title="显示或隐藏对手 G"><svg><use href="#i-ghost"/></svg></button>
+              <button id="pause" title="暂停 P" aria-label="暂停"><svg><use href="#i-pause"/></svg></button>
+            </div>
+          </div>
           <div id="splits" aria-label="与对手的实时距离差"></div>
-          <div id="count" hidden></div>
+          <div id="count" data-signal="3" role="status" aria-label="起跑灯" hidden>
+            <div class="lamp-bank"><i></i><i></i><i></i></div><span id="digit">3</span>
+          </div>
+          <div id="offscreen" role="status" hidden>◀　追上领骑者　<b id="grace">3.0</b> 秒</div>
           <div id="celebrate" hidden></div>
         </section>
         <div class="shade" id="paused" hidden>
@@ -77,39 +93,29 @@
           </section>
         </div>
       </div>
-      <div class="controls">
-        <span><kbd>→</kbd> 蹬车</span><span><kbd>←</kbd> 刹车</span>
-        <span><kbd>空格</kbd> 按住蓄力，松开跳跃</span><span>空中再按兜风</span>
-        <span><kbd>R</kbd> 重开</span><span><kbd>P</kbd> 暂停</span>
-      </div>
-      <div class="touch" id="touch">
-        <button data-drive="2">← 刹车</button><button data-drive="1">蹬车 →</button><button data-drive="4">按住蓄力 · 松开跳</button>
-      </div>
     </section>
-    <section class="grid" id="paddock">
-      <article class="card yours">
-        <div class="row"><h2><svg><use href="#i-bike"/></svg>我的座驾</h2><button id="garage" class="link aqua">换车 / 导入 SVG <b>›</b></button></div>
+    <section id="paddock" aria-label="出发阵容">
+      <section class="vehicle">
+        <button id="mini-radar" aria-label="查看五维骑感"></button>
         <div class="rider-line">
-          <div id="bike-art" class="portrait"></div>
-          <div class="flex">
-            <h3><span id="bike-name"></span><span id="bike-info" class="badge"></span></h3>
-            <button class="link rider-name" id="rename" aria-label="修改骑手昵称"><span id="rider-name"></span><svg><use href="#i-edit"/></svg></button>
-          </div>
-          <button id="mini-radar" class="plain" aria-label="查看五维骑感"></button>
+          <button class="link" id="rename" aria-label="修改骑手昵称"><span id="rider-name"></span><svg><use href="#i-edit"/></svg></button>
+          <h3><span id="bike-name"></span><span id="bike-info"></span></h3>
         </div>
-        <div class="row foot"><button class="link aqua" id="paint"><svg><use href="#i-edit"/></svg>让 AI 画一辆车</button><button class="link" id="history"><svg><use href="#i-medal"/></svg><span id="best">我的成绩</span></button></div>
-      </article>
-      <article class="card opponents">
-        <div class="row"><h2><svg><use href="#i-ghost"/></svg>同场对手 <small id="total"></small></h2><button class="link aqua" id="choose">选择轨迹 <b>›</b></button></div>
+        <button id="paint" class="tool"><svg><use href="#i-edit"/></svg>整车绘图提示词</button>
+      </section>
+      <section class="opponents">
+        <button id="choose">同场对手 <span id="total"></span><b>›</b></button>
         <div id="rivals"></div>
-        <div class="row foot"><button class="link aqua" id="board"><svg><use href="#i-github"/></svg>GitHub 赛场</button><button class="link" id="import"><svg><use href="#i-file"/></svg>导入轨迹</button></div>
-      </article>
+        <button id="import" class="tool"><svg><use href="#i-file"/></svg>导入轨迹</button>
+      </section>
     </section>
-    <section id="live" class="card" hidden>
-      <div><strong id="race-tip"></strong><p id="race-detail"></p></div>
-      <button id="stop">收车结算</button>
-    </section>
-    <footer><span>南风栈桥 · v0.1.0</span><span>本机自动保存 · 仅主动分享时导出</span><button id="rules" class="link">规则与数据</button></footer>
+    <footer>
+      <div class="controls">
+        <span><kbd>→</kbd> 蹬车</span><span><kbd>←</kbd> 刹车 / 倒车</span>
+        <span><kbd>空格</kbd> 按住蓄力，松开跳跃</span><span><kbd>R</kbd> 重开</span><span><kbd>P</kbd> 暂停</span>
+      </div>
+      <button id="rules">规则与数据　v0.2.0</button>
+    </footer>
   </main>
   <dialog id="modal" aria-labelledby="modal-title">
     <div class="row dialog-top"><h2 id="modal-title"></h2><button id="close" aria-label="关闭">×</button></div>
@@ -117,15 +123,15 @@
   </dialog>
   <input type="file" id="race-file" accept=".pelican,.json,application/json" hidden>
   <div id="toast" role="status" hidden></div>
-  <script src="engine.js"></script>
-  <script src="inspection.js"></script>
-  <script src="catalog.js"></script>
-  <script src="vehicles.js"></script>
-  <script src="records.js"></script>
-  <script src="demos.js"></script>
-  <script src="scene.js"></script>
-  <script src="heat.js"></script>
-  <script src="lobby.js"></script>
-  <script src="game.js"></script>
+  <script src="engine.js?v=0.2.0"></script>
+  <script src="inspection.js?v=0.2.0"></script>
+  <script src="catalog.js?v=0.2.0"></script>
+  <script src="vehicles.js?v=0.2.0"></script>
+  <script src="records.js?v=0.2.0"></script>
+  <script src="demos.js?v=0.2.0"></script>
+  <script src="scene.js?v=0.2.0"></script>
+  <script src="heat.js?v=0.2.0"></script>
+  <script src="lobby.js?v=0.2.0"></script>
+  <script src="game.js?v=0.2.0"></script>
 </body>
 </html>
