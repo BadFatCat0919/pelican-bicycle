@@ -569,7 +569,8 @@
           }
         }
         const event=p.event;
-        if(event&&p.t-event.t<74&&messages[event.id]){
+        const gradedLanding=p.grade?.t===event?.t&&(event?.id==="perfect"||event?.id==="hard");
+        if(event&&!gradedLanding&&p.t-event.t<74&&messages[event.id]){
           const y=deck-size*.81-p.z/E.M*px-23-(p.t-event.t)*.26;
           label(cx+size*.62,y,messages[event.id],["hard","feet","axle"].includes(event.id)?"#b93b24":green,small?19:16);
         }

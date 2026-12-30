@@ -1,14 +1,15 @@
-/* Southwind Pier · ruleset 2. Version 1 rides keep their original collision rules. */
+/* Southwind Pier · ruleset 3. Recorded rides keep their own physics version. */
 (function (root) {
   "use strict";
   const HZ = 120;
   // x and z are fixed point. v is distance per tick, 100 acceleration units = 1 m/s².
   const V = HZ * 100, M = HZ * V, CM = M / 100;
   const DRIVE = 1, BRAKE = 2, JUMP = 4;
-  const COURSE = "southwind-01", SEED = 733109, RULES = 2;
-  // The camera sees 30 m on every monitor. At 15 m behind the leader the
-  // whole bike, including its front wheel, has gone past the left edge.
-  const VIEW=30, REAR=13.5, OUT=15*M, GRACE=3*HZ;
+  const COURSE = "southwind-01", SEED = 733109, RULES = 3;
+  const supports = version => Number.isInteger(version) && version>=1 && version<=RULES;
+  // Ten metres of run-up behind the local bike, twenty to read the road.
+  // The leader sets the elimination threshold, never the view position.
+  const VIEW=30, REAR=10, OUT=15*M, GRACE=3*HZ;
   const maxTicks = HZ * 60 * 30, maxChanges = 30000;
   const faults = ["feet","saddle","wing","wheel","reverse","axle","floor","hover","mouth"];
   const names = {box:"木箱",gap:"断桥",buoy:"浮标",stack:"双层货箱",boost:"顺风带",net:"晾渔网"};
@@ -79,6 +80,7 @@
       boost:0,bumps:0,perfect:0,cleared:0,obstacle:next(),pad:-1,
       reason:"",last:null,event:null,
       outTicks:0,stun:0,misses:0,furthest:-1,
+      takeoff:0,peak:0,drag:0,near:Infinity,pass:null,grade:null,excellent:0,good:0,
       bike:{acc:Math.round(a*100),top:Math.round(top*V/3.6),
         full:Math.round(charge*HZ),hang:Math.round(hang*HZ),
         tolerance:Math.round(tolerance*1000),fault:new Set(profile.faults)}
@@ -90,9 +92,41 @@
     if (s.bike.fault.has("wheel") && wave>60) { power += V*.6; flash(s,"wheel"); }
     else flash(s,"jump");
     s.vz = power;
+    if(s.rules>=3){
+      s.takeoff=Math.abs(s.v);s.peak=s.drag=0;
+      s.near=Infinity;s.pass=s.grade=null;
+    }
     s.pitch = -11000 - Math.round(5500*s.charge/s.bike.full) + s.brake*140;
     s.charge = s.delay = s.glide = 0;
     s.bounced = s.flap = s.used = false;
+  }
+  // Convert some forward speed into lift. Charge, a misshapen wheel and
+  // gliding can all affect actual height. Only a new peak costs speed.
+  function climb(s){
+    s.peak=s.z;
+    const rise=Math.max(0,s.peak/M-.25);
+    const drag=Math.round(s.takeoff*Math.min(.23,rise*(.02+.135*rise)));
+    s.v=Math.sign(s.v)*Math.max(0,Math.abs(s.v)-(drag-s.drag));
+    s.drag=drag;
+  }
+  // Wait for the first landing so both wheels must clear the entire obstacle.
+  // A high jump that happens to graze one corner is still a high jump.
+  function rateJump(s){
+    const o=s.pass;
+    s.pass=null;
+    const gap=o.kind==="gap",near=gap?Math.max(0,s.x-o.end):s.near;
+    const excess=s.peak-o.h;
+    const excellent=gap?near<=60*CM:near<=10*CM&&excess<=17*CM;
+    const good=gap?near<=150*CM:near<=24*CM&&excess<=33*CM;
+    const tier=excellent?"excellent":good?"good":gap?"far":"high";
+    // Refund only part of this jump's loss. No acceleration from repeatedly
+    // jumping in place, reversing over a crate, or crashing on landing.
+    const hard=Math.abs(s.pitch)>s.bike.tolerance;
+    const saved=hard ? 0 : Math.floor(s.drag*(excellent ? .5 : good ? .25 : 0));
+    if(excellent)s.excellent++;
+    else if(good)s.good++;
+    s.v+=saved;
+    s.grade={tier,near,kind:o.kind,t:s.t,saved,hard,lost:Math.max(0,s.takeoff-s.v)};
   }
   function land(s) {
     const f = s.bike.fault, degrees = Math.abs(s.pitch);
@@ -101,7 +135,8 @@
     if (degrees > s.bike.tolerance) {
       s.v = Math.round(s.v*.69); s.bumps++; flash(s,"hard");
     } else if (degrees < 5200 && !s.bounced && s.v>3*V) {
-      s.v += Math.round(.65*V); s.boost = Math.max(s.boost,39);
+      s.v += s.rules<3 ? Math.round(.65*V) : Math.floor(s.drag*.2);
+      s.boost = Math.max(s.boost,39);
       s.perfect++; flash(s,"perfect");
     } else flash(s,"land");
     if (f.has("axle")) {
@@ -144,6 +179,7 @@
       s.vz -= active ? 520 : 1220;
       if (active) s.v = Math.sign(s.v)*Math.max(0,Math.abs(s.v)-(f.has("reverse")?1080:320));
       s.z += s.vz;
+      if(s.rules>=3 && s.z>s.peak)climb(s);
       if (right !== left) s.pitch = clamp(s.pitch+(right?390:-390),-55000,55000);
       else s.pitch -= Math.trunc(s.pitch/98);
       if (s.z<=0) land(s);
@@ -176,6 +212,7 @@
     s.v=(back?1:-1)*2*V;
     s.z=s.vz=s.pitch=s.charge=s.delay=s.brake=s.boost=s.glide=0;
     s.used=s.flap=s.bounced=false;
+    s.pass=s.grade=null;
     s.stun=18;s.misses++;flash(s,"retry");
     s.event.kind=o.kind;s.event.direction=back?-1:1;
     if(back){s.last=o;s.obstacle=at(o.index+1)}
@@ -193,6 +230,7 @@
       s.obstacle = s.rules===1?next(o):at(o.index+1);
       if(o.index>s.furthest){
         if(!pad)s.cleared++;
+        if(s.rules>=3 && s.v>0 && s.peak && !pad && o.kind!=="net")s.pass=o;
         s.furthest=o.index;
       }
     } else if (pad) {
@@ -207,6 +245,8 @@
       if(hit){
         if(s.rules===1){s.reason=o.kind;flash(s,"crash")}
         else rebound(s,o);
+      }else if(s.rules>=3 && !gap && o.kind!=="net" && o.index>s.furthest){
+        s.near=Math.min(s.near,lowPoint-o.h);
       }
     }
   }
@@ -215,6 +255,7 @@
     s.t++;
     ride(s,mask);
     if (!training) collide(s);
+    if(s.pass && s.z===0)rateJump(s);
     s.bestX=Math.max(s.bestX,s.x);
   }
   // A race has one clock. No offset, head start, rescaling, drafting or rider collision.
@@ -242,7 +283,7 @@
         if(!g.s.reason){front=Math.max(front,g.s.x);count++}
       }
       field.front=front;field.active=count;
-      field.camera=Math.max(front,field.camera-24*V);
+      field.camera=player.x;
       if(rules>=2){
         checkTail(player);
         for(const g of ghosts)checkTail(g.s);
@@ -260,7 +301,7 @@
       keys:changes.slice(),map:mapTo(cm)};
   }
   function verify(r) {
-    valid(r && (r.version===1||r.version===RULES) && r.course===COURSE && r.seed===SEED,"赛道或回放版本不匹配，请使用南风栈桥第 01 期。");
+    valid(r && supports(r.version) && r.course===COURSE && r.seed===SEED,"赛道或回放版本不匹配，请使用南风栈桥第 01 期。");
     valid(typeof r.name==="string" && r.name.length>0 && r.name.length<=32 && !/[\p{C}<>]/u.test(r.name));
     valid(Number.isSafeInteger(r.ticks) && r.ticks>0 && r.ticks<=maxTicks,"分享限 30 分钟以内的有效骑行。");
     valid(Number.isSafeInteger(r.cm) && r.cm>=0 && r.cm<=r.ticks*12);
@@ -284,7 +325,7 @@
       if (Math.floor(r.keys[i]/8)===s.t) mask=r.keys[i++]%8;
       tick(s,mask);
     }
-    // A file on its own has no live leader. A previous off-screen elimination
+    // A file on its own has no live leader. A previous gap elimination
     // ends its input stream. A new race judges dropout again against its own field.
     const out=r.version>=2&&r.reason==="out"&&r.ticks>=GRACE;
     valid(s.t===r.ticks && (s.reason||(out?"out":"stop"))===r.reason && distance(s)===r.cm,"重演的距离或结束原因不同，已跳过这条记录。");
@@ -292,7 +333,7 @@
     return s;
   }
   const api = Object.freeze({HZ,V,M,CM,DRIVE,BRAKE,JUMP,COURSE,SEED,RULES,maxTicks,maxChanges,VIEW,REAR,OUT,GRACE,
-    faults,names,fail,stats,next,inView,mapTo,start,tick,race,location,distance,finish,verify});
+    faults,names,fail,stats,supports,next,inView,mapTo,start,tick,race,location,distance,finish,verify});
   if (typeof module!=="undefined" && module.exports) module.exports=api;
   else root.PelicanEngine=api;
 })(globalThis);

@@ -28,15 +28,19 @@
 | P 或 Esc | 暂停或继续 | 对手同步暂停 |
 | G | 显示或隐藏其他车 | 不影响成绩 |
 
-**看高度起跳。** 矮箱短蓄，浮标多蓄一会儿，双层货箱等鹈鹕完全俯下身。松开空格才起跳，尽量让最高点落在箱子上方。以浪花号接近极速、在障碍前 3 米起跳为例，首个木箱、浮标、双层货箱分别蓄力约 0.25、0.35、0.5 秒可以通过。车速、车辆和落地姿态都会影响时机。断桥要带速度过，晾渔网要贴地穿。绿色箭头是加速带。
+**看清前路。** 镜头一直跟着你的车。你在画面左侧三分之一处，前方有 20 米赛道，身后留 10 米助跑空间。车尾旁显示实时速度和蓄力条，倒车时速度显示负数。
+
+**贴着箱顶飞过去。** 跳得越高，越容易丢速度。看着障碍的高度按住空格，松手起跳。矮箱短蓄，浮标多蓄一会儿，双层货箱再多蓄一点。试试用浪花号从起点一直按住 →，在第一个木箱前约 3 米松开空格。蓄力约 0.23 秒能拿到 **Excellent!**，约 0.30 秒通常是 **Good!**。换车、改变速度或起跳位置，时机也会变。
+
+**落地看评价。** 越过箱子和浮标时看车轮与障碍的最小间隙，也看整段跳弧有多高。过断桥则看落点离对岸边缘有多近。落地平稳时，Excellent 返还这次跳高损失的 50% 速度，Good 返还 25%。同一处只奖励首次正向通过。跳得太高或太远会显示损失了多少车速。晾渔网要贴地穿，绿色箭头是加速带。
 
 **没跳过去就退回来。** 碰到障碍或掉进断桥会回到刚才那一侧。按住 ← 退远一点，再按 → 重新助跑。倒车不会扣掉最远成绩。
 
-**追上领骑者。** 镜头跟着仍在比赛的第一名，所有电脑的横向视野都是 30 米。落后超过 15 米、连续离开镜头 3 秒会被淘汰，及时追回即可清零。相同判定也适用于历史对手。单人练习不会被淘汰。
+**别掉队。** 落后当前第一名超过 15 米，画面上方会显示差距和 3 秒倒计时。追到 15 米以内就清零，倒计时结束则淘汰。相同判定也适用于历史对手。单人练习不会被淘汰。
 
 内置的青柠邮差和飞鱼队长由[示例程序](tools/riders.cjs)录制。所有车辆在同一张无限地图上同时发车，按各自的按键骑行，不会互相碰撞。超过对手的纪录旗后，路还在继续。点「收车结算」可主动结束。**最远距离决定名次，距离相同则用时短的领先。**
 
-[![三车同场，玩家独占中道，三道木箱与起点对齐](race.jpg)](https://badfatcat0919.github.io/pelican-bicycle/#race=8212684967)
+[![三车同场，浪花号贴着中道的木箱飞过，落地获得 Excellent](race.jpg)](https://badfatcat0919.github.io/pelican-bicycle/#race=8212684967)
 
 ## 用自己的模型造车
 
@@ -64,7 +68,7 @@
 
 比赛人数没有写死的上限。车群密集时会合并邻近的名字和图案，所有骑手独立重演、计算名次，结算可翻页查看。实际规模取决于设备、浏览器存储、GitHub 访问频率以及此前的评论是否仍可用。
 
-新版兼容原有公开评论及 `.pelican` 比赛包。旧轨迹按旧规则还原至原终点，同场比赛中也可能被新领骑者甩出镜头而提前结束。旧版客户端无法载入新版轨迹。
+新版兼容原有公开评论及 `.pelican` 比赛包。旧轨迹按录制时的物理规则重演，仍有可能在新比赛中掉队淘汰。新录制的轨迹使用规则 3，需要新版客户端才能载入。
 
 ## 本地运行与开发
 
@@ -88,4 +92,4 @@ node tools/riders.cjs --check
 
 项目代码及随仓库提供的原创样车采用 [MIT 许可](LICENSE)。玩家作品权利归原作者所有，投稿不会自动纳入项目的 MIT 许可。只分享有权公开和转发的作品。无需提供 GitHub Token、密码或模型密钥。
 
-**English** · Desktop and keyboard. Draw a pelican and its entire bicycle as a layered SVG, then ride it yourself. Ride the middle lane. Recorded riders share the two outer lanes. The entire field starts at zero on the same endless course and clock. Hold left to brake and reverse. Retry missed jumps, stay on camera, and keep riding past their markers. [Play](https://badfatcat0919.github.io/pelican-bicycle/) or [see the replay format](PROTOCOL.md).
+**English** · Draw a pelican and its entire bicycle as a layered SVG, then ride it with your keyboard. You own the middle lane. Recorded riders share the outer lanes, starting at zero on the same endless course and clock. The camera follows you with 20 metres of road ahead. Hold Space to charge and release to jump. Skim the crates and land smoothly to keep more speed. Hold left to brake and reverse for another try. Stay within 15 metres of the leader or catch up within three seconds. Keep riding past their markers. [Play](https://badfatcat0919.github.io/pelican-bicycle/) or [see the replay format](PROTOCOL.md).

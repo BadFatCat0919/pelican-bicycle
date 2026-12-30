@@ -24,8 +24,8 @@ async function main() {
     };
     const snap=async(p,file)=>{
       if(render)await p.screenshot({path:path.join(render,file+".png"),fullPage:true});
-      if(render&&["home","two","jump"].includes(file)){
-        const out={home:"preview",two:"lights",jump:"race"}[file];
+      if(render&&["home","two","excellent"].includes(file)){
+        const out={home:"preview",two:"lights",excellent:"race"}[file];
         await p.screenshot({path:path.join(render,out+".jpg"),quality:88});
       }
     };
@@ -70,7 +70,7 @@ async function main() {
       return [307,477,647].map(ground=>{
         const ys=[],xs=[];
         for(let y=Math.floor((ground-42)*h/720);y<(ground+5)*h/720;y++){
-          for(let x=Math.floor(w*.75);x<w*.91;x++){
+          for(let x=Math.floor(w*.61);x<w*.81;x++){
             const i=4*(y*w+x);
             if(pixels[i]<90&&pixels[i+1]<130){ys.push(y);xs.push(x)}
           }
@@ -85,11 +85,20 @@ async function main() {
     }
     assert.ok(Math.abs((middle.y-top.y)-(bottom.y-middle.y))<3);
     console.log("PASS equal lane spacing and identical crate dimensions",outlines);
+    const charge=async()=>Number(await p.locator("#charge").getAttribute("aria-valuenow"));
+    assert.ok(await p.locator("#speed").isVisible()&&await p.locator("#charge").isVisible());
+    assert.equal(await charge(),0);
     await p.keyboard.down("Space");
-    await advance(750);await snap(p,"charge");
+    await advance(300);await snap(p,"partial");
+    assert.ok(await charge()>45&&await charge()<65);
+    await advance(450);await snap(p,"charge");
+    assert.equal(await charge(),100);
     assert.ok(await metres()>18 && await metres()<22);
+    const preJump=Number(await p.locator("#speed").textContent());
     await p.keyboard.up("Space");
     await advance(360);await p.keyboard.up("ArrowRight");
+    assert.equal(await charge(),0);
+    assert.ok(Number(await p.locator("#speed").textContent())<preJump-2);
     await snap(p,"jump");
 
     await p.keyboard.press("p");
@@ -98,6 +107,9 @@ async function main() {
     assert.equal(await phase(p),"pause");
     await p.keyboard.press("p");await p.keyboard.down("ArrowRight");
     await advance(1300);assert.ok(await metres()>30);
+    await snap(p,"too-high");
+    assert.equal(await p.locator("#grade").getAttribute("data-tier"),"high");
+    assert.match(await p.locator("#grade-detail").innerText(),/损速/);
     await p.keyboard.up("ArrowRight");await click(p,"stop");
     assert.equal(await phase(p),"end");
     await snap(p,"result");
@@ -122,6 +134,7 @@ async function main() {
     await p.keyboard.up("ArrowRight");await p.keyboard.down("ArrowLeft");
     for(let i=0;i<46&&(await metres())>11;i++)await advance(100);
     await snap(p,"reverse");assert.ok((await metres())<=11);
+    assert.ok(Number(await p.locator("#speed").textContent())<0);
     await p.keyboard.up("ArrowLeft");await p.keyboard.down("ArrowRight");
     for(let i=0;i<50&&(await metres())<14;i++)await advance(100);
     await p.keyboard.down("Space");
@@ -134,6 +147,19 @@ async function main() {
     await click(p,"start");await advance(7600);
     assert.equal(await phase(p),"race");
     assert.ok(await p.locator("#offscreen").isVisible());
+    assert.ok(Number(await p.locator("#behind").innerText())>15);
+    // The idle player's frame remains at one third while a rival moves away.
+    const riderX=await p.evaluate(()=>{
+      const canvas=document.getElementById("scene"),w=canvas.width,h=canvas.height;
+      const pixels=canvas.getContext("2d").getImageData(0,0,w,h).data;
+      const xs=[];
+      for(let y=Math.floor(.5*h);y<.665*h;y++)for(let x=0;x<w;x++){
+        const i=4*(y*w+x);
+        if(pixels[i]===23&&pixels[i+1]===50&&pixels[i+2]===74)xs.push(x);
+      }
+      return (Math.max(...xs)+Math.min(...xs))/(2*w);
+    });
+    assert.ok(Math.abs(riderX-1/3)<.02,"rider drift "+riderX);
     await snap(p,"offscreen");
     await p.keyboard.press("p");const grace=await p.locator("#grace").textContent();
     await advance(1200);await p.keyboard.press("p");await advance(10);
@@ -145,6 +171,57 @@ async function main() {
     console.log("PASS starting lights, reverse and retry in practice, restore rivals, pause dropout clock, elimination");
     await p.close();
     console.log("PASS keyboard charge, jump, pause, result, history, R, share and three-rider export");
+
+    const gradeSpeeds=[];
+    for(const [hold,tier] of [[225,"excellent"],[300,"good"]]){
+      const skill=await newPage();
+      await skill.clock.install({time:new Date("2026-01-01T01:00:00Z")});
+      await skill.clock.pauseAt(new Date("2026-01-01T01:00:02Z"));
+      const runFor=async ms=>{
+        for(let left=ms;left>0;left-=80)await skill.clock.fastForward(Math.min(80,left));
+      };
+      await skill.goto(site);
+      await skill.keyboard.down("ArrowRight");await runFor(7385-hold);
+      await skill.keyboard.down("Space");await runFor(hold);
+      await snap(skill,tier+"-charge");
+      await skill.keyboard.up("Space");await runFor(333);
+      await snap(skill,tier+"-flight");
+      await runFor(405);await snap(skill,tier);
+      assert.equal(await skill.locator("#grade").getAttribute("data-tier"),tier);
+      assert.ok(await skill.locator("#grade").isVisible());
+      assert.equal(await skill.locator("#"+tier).innerText(),"1");
+      assert.match(await skill.locator("#grade-detail").innerText(),/cm/);
+      gradeSpeeds.push(Number(await skill.locator("#speed").innerText()));
+      if(tier==="excellent"){
+        for(const [w,h] of [[1024,768],[1280,800],[1366,768],[1920,1080],[2560,1080],[width,height]]){
+          await skill.setViewportSize({width:w,height:h});
+          const fits=await skill.evaluate(()=>{
+            const rect=id=>document.getElementById(id).getBoundingClientRect();
+            const scene=rect("scene"),grade=rect("grade"),speed=rect("speed"),meter=rect("charge");
+            const middleLeft=r=>r.top>=scene.top+scene.height*.45 && r.bottom<=scene.top+scene.height*.69
+              && r.left>scene.left && r.right<=scene.left+scene.width*.28;
+            return [middleLeft(grade),middleLeft(speed),middleLeft(meter),
+              grade.bottom<=speed.top,speed.bottom<=meter.top,meter.width>=50,meter.height>=7,
+              rect("splits").right<rect("tally").left];
+          });
+          assert.ok(fits.every(Boolean),w+"×"+h+" "+JSON.stringify(fits));
+          if(w===1024)await snap(skill,"small-telemetry");
+        }
+      }
+      await skill.keyboard.up("ArrowRight");await skill.keyboard.press("p");await runFor(1400);
+      await skill.keyboard.press("p");await runFor(50);
+      assert.ok(await skill.locator("#grade").isVisible(),"freeze grade during pause");
+      await runFor(1100);assert.ok(await skill.locator("#grade").isHidden());
+      await click(skill,"stop");
+      assert.ok((await skill.locator("#result-grades").innerText()).toLowerCase().includes(tier+" × 1"));
+      await snap(skill,tier+"-result");
+      await skill.keyboard.press("r");await runFor(1850);
+      assert.equal(await skill.locator("#"+tier).innerText(),"0");
+      assert.ok(await skill.locator("#grade").isHidden());
+      await skill.close();
+    }
+    assert.ok(gradeSpeeds[0]>gradeSpeeds[1],JSON.stringify(gradeSpeeds));
+    console.log("PASS rider-locked camera, live signed speed, charge, three grades and pause-safe effects",gradeSpeeds);
 
     // Keep the complete rider inside the letterbox even when an imported
     // drawing has a much taller silhouette than any of the sample bikes.

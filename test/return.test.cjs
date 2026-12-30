@@ -22,7 +22,7 @@ test("miss the first crate, reverse for a run-up, clear it and preserve a replay
   until(race,2,()=>s.misses===2);
   assert.ok(s.x>s.last.end&&s.last.kind==="box");
   const recording=E.finish(race,bike,"回头再来");
-  assert.equal(recording.version,2);assert.ok(recording.cm>E.location(s));
+  assert.equal(recording.version,E.RULES);assert.ok(recording.cm>E.location(s));
   assert.equal(E.verify(recording).x,s.x);
   const pack=R.file([recording,...demos()]);
   assert.deepEqual(R.parse(pack,b=>b),[recording,...demos()]);
@@ -34,11 +34,12 @@ test("a solo rider can retreat to the start and stop indefinitely without elimin
   assert.equal(E.location(s),0);assert.equal(s.v,0);assert.equal(s.reason,"");
   assert.ok(E.distance(s)>600);
 });
-test("the leader gets one camera for every rider, and 359 ticks off screen are recoverable",()=>{
+test("the camera follows the rider even when the lead gap triggers the three-second limit",()=>{
   const far=ride(bike,45);
   const race=E.race(bike,[far]),s=race.player;
   until(race,0,()=>s.outTicks===E.GRACE-1);
   assert.ok(race.front-s.x>E.OUT);assert.equal(s.reason,"");
+  assert.equal(race.camera,s.x);assert.equal(race.camera,0);
   race.step(0);assert.equal(s.reason,"out");
   const recorded=E.finish(race,bike,"等红灯");
   assert.equal(E.verify(recorded).reason,"out");

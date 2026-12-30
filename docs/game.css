@@ -87,13 +87,41 @@ body:not([data-phase="ready"]) .screen{width:min(100vw,177.77778dvh);height:min(
 .metres{font:italic 750 1.28em/1.09 "Segoe UI",sans-serif;margin-bottom:.23em}
 #distance{font-size:1.83em;letter-spacing:-.035em}
 #place{color:var(--gold)}
-.velocity{position:absolute;bottom:.35cqw;right:2cqw;font-style:italic;font-weight:800;text-shadow:1px 2px 4px #0007;font-size:1.08em}
-#speed{font-size:2.35em;line-height:1.05;margin-right:4px}
+/* The instruments sit in the slipstream, leaving the approach and the
+   bottom edge of the wheels unobstructed. Use the same anchor as the camera. */
+#instruments{position:absolute;right:calc(100% - var(--bike-x) + 6.4cqw);bottom:37.8%;width:10.25cqw;font-size:1cqw}
+body:not([data-phase="race"]) #instruments{display:none}
+.velocity{padding:.38em 1em .68em;background:#082433e8;clip-path:polygon(7% 0,100% 0,93% 100%,0 100%)}
+.speed-line,.jump-line{display:flex;align-items:baseline;justify-content:space-between}
+.speed-line{color:#e2edf0;line-height:1;font:italic 700 1.02em/1 "Segoe UI",sans-serif;padding-left:.24em}
+#speed{color:var(--paper);font-size:2.32em;letter-spacing:-.045em;font-weight:900}
+.jump-line{align-items:center;font-size:.96em;font-weight:850;line-height:1;margin-top:.39em;gap:.45em}
+#charge{position:relative;flex:1;height:.68em;background:#5c7580;transform:skewX(-12deg);overflow:hidden}
+#charge-fill{height:100%;background:#ffde3a;transform:scaleX(0);transform-origin:left}
+#charge:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1.5px),#112c3b calc(25% - 1.5px) 25%)}
+#charge[aria-valuenow="100"] #charge-fill{background:#84ffda}
+#grade{position:absolute;right:0;bottom:calc(100% + .43em);display:flex;flex-direction:column;align-items:flex-end;color:#ffdf3b;white-space:nowrap;transform-origin:85% 100%}
+#grade strong{font:italic 950 2.08em/1.08 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:-.04em;paint-order:stroke fill;-webkit-text-stroke:.19em var(--deep);text-shadow:.02em .08em var(--deep)}
+#grade span{font:bold 1em/1.45 "Segoe UI","Microsoft YaHei",sans-serif;transform:skewX(-8deg);color:var(--paper);background:var(--deep);padding:0 .6em;margin-right:.2em}
+#grade[data-tier="good"]{color:#7affd0}
+#grade:is([data-tier="high"],[data-tier="far"]){color:#ffbd94}
+#grade:is([data-tier="high"],[data-tier="far"]) strong{font-size:1.62em;line-height:1.3}
+@container (max-width:1150px){
+  #instruments{width:11.25cqw}
+  .jump-line{font-size:1.12em;margin-top:.25em}
+  .speed-line span{font-size:1.1em}
+  #grade span{font-size:1.08em}
+  #grade strong{font-size:1.98em}
+}
 .in-game{gap:.12em;background:#0c2937de;transform:skewX(-10deg);padding:.3em}
 .in-game button{font-size:.9em;height:2.48em;padding:.56em .94em;transform:skewX(10deg)}
 .in-game button svg{width:1.42em;height:1.42em}
 #ghost-toggle[aria-pressed="false"]{opacity:.55}
-#splits{position:absolute;bottom:0;left:0;right:0;height:7.22%;display:flex;align-items:center;padding:0 2.4cqw;gap:1.8em;z-index:-1;background:#061a26e8}
+.timing-bar,#splits,#tally{display:flex;align-items:center;gap:1.8em}
+.timing-bar{position:absolute;bottom:0;left:0;right:0;height:7.22%;padding:0 2.4cqw;background:#061a26f2}
+#tally{margin-left:auto;font:italic 800 1.08em/1 "Segoe UI",sans-serif;color:#7affd0}
+#tally span:first-child{color:var(--gold)}
+#tally b{color:white;font-size:1.45em;margin-left:.16em}
 #splits span{font-weight:670;padding-left:.73em;background:none!important;border-left:.27em solid #43d3af}
 #splits span:nth-child(2){border-color:#ae9cff}
 #splits span:nth-child(3){border-color:#cbd6d7}
@@ -108,11 +136,13 @@ body:not([data-phase="ready"]) .screen{width:min(100vw,177.77778dvh);height:min(
 #closeup{position:absolute;inset:0;z-index:3;background:linear-gradient(90deg,#0017285e,transparent 44%),linear-gradient(transparent 70%,#07192936);box-shadow:inset 0 3.6cqw #081c28,inset 0 -3.6cqw #081c28}
 .intro-plate{position:absolute;left:5%;bottom:14%;padding:.4em 0 .4em 1.2em;border-left:.5em solid var(--gold);text-shadow:0 2px 5px #0007;font-weight:800;transform:skewX(-8deg)}
 .intro-plate strong{display:block;font-size:3.2em;letter-spacing:-.05em}
-body[data-phase="intro"] :is(.status,#splits),body[data-phase="count"] :is(.velocity,.telemetry){display:none}
+body[data-phase="intro"] :is(.status,.timing-bar),body[data-phase="count"] :is(#tally,.telemetry){display:none}
 .in-game{margin-left:auto}
-body[data-phase="count"] #splits{background:#081c28}
+body[data-phase="count"] .timing-bar{background:#081c28}
 #offscreen,#celebrate{position:absolute;background:#bf321a;padding:.73em 1.35em;font-weight:850;box-shadow:0 3px 9px #07233740}
-#offscreen{left:0;top:57%;font-size:1.35em}
+#offscreen{left:50%;top:5%;transform:translateX(-50%) skewX(-8deg);font-size:1.18em}
+#offscreen:not([hidden])+#celebrate{display:none}
+#grace{font-size:1.35em;color:var(--gold)}
 #offscreen:after{content:"";position:absolute;inset:auto auto 0 0;width:var(--left);height:.25em;background:var(--gold)}
 #celebrate{top:7%;left:50%;transform:translateX(-50%) skewX(-10deg);background:var(--gold);color:var(--deep);font-size:1.17em}
 @media(max-width:1150px){#bike-info,.tool svg,.bar nav button:not(.utility) svg{display:none}#rivals{gap:1vw}#rivals.three .portrait{display:none}.bar nav{gap:18px}.vehicle{flex-basis:35%}}
@@ -184,6 +214,7 @@ dialog button.primary,.shade button.primary{background:var(--deep);color:white}
 #all-ranks{background:none;font-size:14px;color:var(--teal)}
 #ranking .row span:first-child{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #summary{margin-bottom:20px}
+#result-grades{font:italic 850 1.12em/1.4 "Segoe UI",sans-serif;color:var(--teal)}
 #result-distance{font-size:1.3em;font-weight:900}
 dialog{border-top:6px solid var(--gold)}
 dialog a{color:var(--teal);font-weight:700}

@@ -78,7 +78,7 @@
     if(v.format==="pelican-race/1")return {rows:v.runs,expand:r=>r};
     const {version,course,seed,map,bikes}=v;
     requireThat(v.format==="pelican-race/2"&&Array.isArray(map)&&map.length<2500&&Array.isArray(bikes));
-    requireThat((version===1||version===E.RULES)&&course===E.COURSE&&seed===E.SEED,"比赛包的赛道与本期不一致。");
+    requireThat(E.supports(version)&&course===E.COURSE&&seed===E.SEED,"比赛包的赛道与本期不一致。");
     let longest=0;
     for(const r of v.runs){
       requireThat(r && Number.isSafeInteger(r.cm)&&r.cm>=0&&r.cm<=E.maxTicks*12);

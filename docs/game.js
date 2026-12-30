@@ -9,6 +9,9 @@
   const controls=new Map(), keymap={ArrowRight:1,KeyD:1,ArrowLeft:2,KeyA:2,Space:4};
   const mask=()=>{let bits=0;for(const v of controls.values())bits|=v;return bits};
   const reduce=matchMedia("(prefers-reduced-motion: reduce)");
+  $("race-ui").style.setProperty("--bike-x",100*E.REAR/E.VIEW+"%");
+  const gradeNames={excellent:"Excellent!",good:"Good!",high:"跳高了",far:"跳远了"};
+  let shownGrade=null;
   let audio=null, sound=B.store.get("sound",false);
   function audioOn() {
     if(!sound)return;
@@ -21,7 +24,7 @@
   function fx(effect){
     if(!sound||audio?.state!=="running")return;
     const cues={count:[660,520,.08],start:[1100,1280,.14],jump:[190,690,.18],
-      land:[100,36,.1],hard:[128,31,.23],perfect:[430,980,.14],
+      land:[100,36,.1],hard:[128,31,.23],perfect:[430,980,.14],good:[560,1060,.13],excellent:[720,1780,.19],
       retry:[230,30,.2],out:[340,45,.44],glide:[710,320,.18],boost:[290,970,.25],record:[880,1650,.25]};
     const params=cues[effect];if(!params)return;
     const [a,b,d]=params,osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime;
@@ -106,7 +109,7 @@
     const rows=[{run,me:true},...results].sort((a,b)=>b.run.cm-a.run.cm||a.run.ticks-b.run.ticks);
     const order=rows.findIndex(e=>e.run.cm===run.cm&&e.run.ticks===run.ticks)+1;
     const tips={
-      out:"落后领骑者超过 15 米，连续 3 秒没能追回镜头。",
+      out:"连续 3 秒落后第一名超过 15 米。可以先到单人练习里试试贴边跳。",
       stop:!state.entries.length?"单人练习的轨迹也能拿去和朋友比赛。":"下次可以和这一局的自己同场竞速。"
     };
     $("reason").textContent=E.fail[run.reason];
@@ -133,6 +136,8 @@
       const result=lobby.save(run);saved=result.row;
       status=(result.improved?"个人最佳 · ":"")+(lobby.stored()?"本机已保存":"请下载保存");
     }catch(error){status=error.message}
+    $("result-grades").hidden=!p.excellent&&!p.good;
+    $("result-grades").textContent="Excellent × "+p.excellent+"　　Good × "+p.good;
     $("summary").textContent="越障 "+p.cleared+" 次 · 失误 "+p.misses+" 次 · "+status;
     $("share").disabled=!saved;
     updatePhase("end");hud();scene.draw(state,performance.now());
@@ -152,7 +157,8 @@
     s.step(mask());
     if(p.event!==lastEvent){
       lastEvent=p.event;
-      if(lastEvent)fx(lastEvent.id);
+      const grade=p.grade?.t===p.t?p.grade.tier:null;
+      if(lastEvent)fx((grade==="good"||grade==="excellent")&&!p.grade.hard?grade:lastEvent.id);
     }
     const cm=E.distance(p);
     if(nextFlag<flags.length&&cm>flags[nextFlag].run.cm){
@@ -172,10 +178,38 @@
   function set(id,value){
     const el=$(id);if(el.textContent!==value)el.textContent=value;
   }
+  function instruments(p){
+    set("speed",(Math.round(p.v*36/E.V)/10).toFixed(1));
+    const charge=String(Math.round(p.charge*100/p.bike.full));
+    if($("charge").getAttribute("aria-valuenow")!==charge){
+      $("charge").setAttribute("aria-valuenow",charge);
+      $("charge-fill").style.transform="scaleX("+p.charge/p.bike.full+")";
+    }
+    set("excellent",String(p.excellent));set("good",String(p.good));
+    const grade=p.grade,el=$("grade");
+    const age=grade?(p.t-grade.t)/E.HZ:Infinity;
+    el.hidden=age>=1.08;
+    if(el.hidden)return;
+    if(grade!==shownGrade){
+      shownGrade=grade;
+      el.dataset.tier=grade.tier;
+      set("grade-title",gradeNames[grade.tier]);
+      const close=grade.tier==="excellent"||grade.tier==="good";
+      const metric=grade.kind==="gap"?"落点 ":"擦边 ";
+      const detail=close?metric+Math.round(grade.near/E.CM)+" cm":
+        "损速 "+(grade.lost*3.6/E.V).toFixed(1)+" km/h";
+      set("grade-detail",detail+(grade.hard?" · 重落地":""));
+    }
+    // Tie the effect to simulated time. A long pause won't consume it.
+    const pop=reduce.matches?0:Math.sin(Math.min(age/.21,1)*Math.PI);
+    el.style.transform="scale("+(1+.09*pop)+")";
+    el.style.opacity=String(Math.min(1,(1.08-age)*4));
+  }
   function hud(){
     const {player:p,ghosts}=state.session;
     const cm=E.location(p);
-    set("distance",(Math.floor(cm/10)/10).toFixed(1));set("speed",String(Math.round(p.v/E.V*3.6)));
+    set("distance",(Math.floor(cm/10)/10).toFixed(1));
+    instruments(p);
     const seconds=p.t/E.HZ,centis=Math.floor(seconds*100);
     set("timer",Math.floor(centis/6000)+":"+String(Math.floor(centis/100)%60).padStart(2,"0")+"."+String(centis%100).padStart(2,"0"));
     let rank=1,top=0,bottom=0;
@@ -196,6 +230,7 @@
     const trailing=state.phase==="race"&&p.outTicks>0;
     $("offscreen").hidden=!trailing;
     if(trailing){
+      set("behind",((state.session.front-p.x)/E.M).toFixed(1));
       set("grace",(Math.ceil((E.GRACE-p.outTicks)*10/E.HZ)/10).toFixed(1));
       $("offscreen").style.setProperty("--left",(100-100*p.outTicks/E.GRACE)+"%");
     }
