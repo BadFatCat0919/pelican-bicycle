@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" stroke="#163d48" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <g id="rear-wheel" fill="none">
+    <circle cx="108" cy="280" r="56" stroke-width="16"/>
+    <circle cx="108" cy="280" r="51" stroke="#fff3c1" stroke-width="6"/>
+    <path d="M108 232V328M60 280H156M74 246L142 314M74 314L142 246" stroke-width="3"/>
+    <path d="M51 280Q51 250 74 235" stroke="#00c98c"/>
+  </g>
+  <g id="front-wheel" fill="none">
+    <circle cx="357" cy="280" r="56" stroke-width="16"/>
+    <circle cx="357" cy="280" r="51" stroke="#fff3c1" stroke-width="6"/>
+    <path d="M357 232V328M309 280H405M323 246L391 314M323 314L391 246" stroke-width="3"/>
+    <path d="M413 280Q413 309 390 325" stroke="#00c98c"/>
+  </g>
+  <g id="frame" fill="none">
+    <path d="M108 280L40 212H157L108 280M357 280L385 208H323"/>
+    <path d="M173 168L210 270H108L181 194M208 270L271 261L320 192L357 280M320 192L308 160" stroke-width="23"/>
+    <path d="M173 168L210 270H108L181 194M208 270L271 261L320 192L357 280M320 192L308 160" stroke="#22c693" stroke-width="12"/>
+    <path d="M206 257L108 268Q86 283 108 291L206 294Q245 271 206 257Z" fill="#51dcc0"/>
+  </g>
+  <g id="bars" fill="none"><path d="M323 189L305 140H286" stroke-width="11"/></g>
+  <g id="pedals">
+    <circle cx="209" cy="272" r="17" fill="#fff6bb"/>
+    <path d="M209 272L185 303H164H210M209 272L235 249H259" stroke-width="9" fill="none"/>
+  </g>
+  <g id="saddle"><path d="M132 170Q128 158 143 158L204 166L207 179H149Z" fill="#9c583e"/></g>
+  <g id="feet" fill="#ff9c37">
+    <path d="M162 162L217 183Q246 194 230 233L257 238L263 246H210L212 208L153 191Z"/>
+    <path d="M175 166L233 218Q240 225 226 236L185 282L212 295L208 302H162L160 277L205 227L156 193Z"/>
+  </g>
+  <g id="body">
+    <path d="M114 140L38 112L58 138L36 143L96 161Z" fill="#fffbdf"/>
+    <path d="M63 102Q121 128 184 79L206 71Q193 42 223 31Q277 13 282 59Q287 90 251 112Q224 174 169 168Q89 176 63 102Z" fill="#fffbea"/>
+    <path d="M104 109L176 82L237 119Q194 198 104 154Z" fill="#0caf86"/>
+    <path d="M113 136Q128 154 173 154" stroke="#fada65" fill="none" stroke-width="10"/>
+    <path d="M178 72L254 98L244 120L166 94Z" fill="#f7c346"/>
+    <path d="M191 42L204 18L262 8L285 38Z" fill="#10ad81"/>
+    <path d="M171 51L296 36L302 46L188 63Z" fill="#20ce99"/>
+  </g>
+  <g id="beak">
+    <path d="M259 68L415 74Q401 123 353 126Q289 131 259 68Z" fill="#ff9349"/>
+    <path d="M256 65Q358 38 417 72L422 87L264 80Z" fill="#ffcf55"/>
+    <path d="M303 103Q338 122 365 112" stroke="#ffce64" fill="none"/>
+  </g>
+  <g id="eye"><circle cx="239" cy="65" r="8" fill="#133d48" stroke="none"/></g>
+  <g id="wing"><path d="M112 110Q155 86 207 113L244 138L289 131Q307 134 304 148L287 151L285 158L231 161Q162 146 112 110Z" fill="#fffbea"/><path d="M140 115L195 134" stroke="#99d6cb"/></g>
+  <path d="M342 185L338 143L359 156L378 117L388 148L425 133L403 178Z" fill="#54c4c5"/>
+  <path d="M315 172H441L429 212H331Z" fill="#eb9945"/>
+  <path d="M314 165H444V181H314Z" fill="#ffd16b"/>
+  <path d="M351 185V201M375 185V201M400 185V201" stroke-width="5"/>
+  <rect x="27" y="154" width="90" height="56" rx="7" fill="#f9c456"/>
+  <path d="M27 164L72 193L117 164" fill="none"/>
+</svg>

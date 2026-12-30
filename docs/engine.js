@@ -1,0 +1,226 @@
+/* Southwind Pier · ruleset 1. Everything here runs identically without a DOM. */
+(function (root) {
+  "use strict";
+  const HZ = 120;
+  // x and z are fixed point. v is distance per tick, 100 acceleration units = 1 m/s².
+  const V = HZ * 100, M = HZ * V, CM = M / 100;
+  const DRIVE = 1, BRAKE = 2, JUMP = 4;
+  const COURSE = "southwind-01", SEED = 733109, RULES = 1;
+  const maxTicks = HZ * 60 * 30, maxChanges = 30000;
+  const faults = ["feet","saddle","wing","wheel","reverse","axle","floor","hover","mouth"];
+  const names = {box:"木箱",gap:"断桥",buoy:"浮标",stack:"双层货箱",boost:"顺风带",net:"晾渔网"};
+  const fail = {box:"撞上木箱",gap:"掉进海里",buoy:"撞上浮标",stack:"撞上货箱",net:"被渔网捞走",stop:"主动收车"};
+  const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
+  const valid = (ok,msg="轨迹数据格式不正确。") => { if (!ok) throw Error(msg); };
+  const first = [
+    [2400,"box",95,45], [4800,"gap",260,0], [7200,"buoy",65,61],
+    [9050,"boost",230,0], [11000,"stack",120,84], [11800,"net",155,40], [13400,"gap",340,0],
+    [15400,"box",115,56], [16140,"net",180,40], [17400,"box",110,60], [19200,"buoy",72,71]
+  ];
+  function random(index) {
+    let a = Math.imul(index + SEED,0x45d9f3b);
+    a = Math.imul(a ^ (a >>> 16),0x45d9f3b);
+    return (a ^ (a >>> 16)) >>> 0;
+  }
+  // Each runner owns a cursor. A camera look-ahead can never advance another rider's course.
+  function next(prev) {
+    const index = prev ? prev.index + 1 : 0;
+    let spec = first[index];
+    if (!spec) {
+      const n = random(index);
+      const level = Math.min(4,Math.floor(index/10));
+      const kind = ["gap","box","buoy","stack","boost","box","net","gap","stack","buoy"][n%10];
+      const combo = kind==="net" && (prev.kind==="box"||prev.kind==="buoy"||prev.kind==="stack");
+      const x = prev.cm + prev.width + (combo ? 565+(n>>>6)%170 : 1810-100*level+((n>>>5)%600));
+      const size = (n>>>17)%21;
+      const dimensions = {
+        gap:[285+22*level+size*4,0], box:[84+size*2,48+size],
+        stack:[100+size*2,75+size], buoy:[62+size,60+size],
+        net:[166+size*2,40], boost:[240,0]
+      };
+      spec = [x,kind,...dimensions[kind]];
+    }
+    const [cm,kind,width,height] = spec;
+    return {index,cm,kind,width,height,x:cm*CM,end:(cm+width)*CM,h:height*CM};
+  }
+  function mapTo(distance) {
+    const out = [];
+    for (let o=next();o.cm<=distance+3600;o=next(o)) out.push([o.cm,o.kind,o.width,o.height]);
+    return out;
+  }
+  function stats(scores) {
+    return [1.25+scores[0]*.031,18.5+scores[1]*.215,.85-scores[2]*.0045,
+      .16+scores[3]*.0038,12+scores[4]*.147];
+  }
+  function start(profile) {
+    const [a,top,charge,hang,tolerance] = stats(profile.scores);
+    return {
+      t:0,x:0,v:0,z:0,vz:0,pitch:0,input:0,charge:0,brake:0,
+      glide:0,flap:false,used:false,delay:0,loose:0,bounced:false,
+      boost:0,bumps:0,perfect:0,cleared:0,obstacle:next(),pad:-1,
+      reason:"",last:null,event:null,
+      bike:{acc:Math.round(a*100),top:Math.round(top*V/3.6),
+        full:Math.round(charge*HZ),hang:Math.round(hang*HZ),
+        tolerance:Math.round(tolerance*1000),fault:new Set(profile.faults)}
+    };
+  }
+  const flash = (s,id) => { s.event = {t:s.t,id}; };
+  function launch(s,wave) {
+    let power = Math.round(2.64*V + 2.63*V*s.charge/s.bike.full);
+    if (s.bike.fault.has("wheel") && wave>60) { power += V*.6; flash(s,"wheel"); }
+    else flash(s,"jump");
+    s.vz = power;
+    s.pitch = -11000 - Math.round(5500*s.charge/s.bike.full) + s.brake*140;
+    s.charge = s.delay = s.glide = 0;
+    s.bounced = s.flap = s.used = false;
+  }
+  function land(s) {
+    const f = s.bike.fault, degrees = Math.abs(s.pitch);
+    s.z = s.vz = 0;
+    s.flap = false;
+    if (degrees > s.bike.tolerance) {
+      s.v = Math.round(s.v*.69); s.bumps++; flash(s,"hard");
+    } else if (degrees < 5200 && !s.bounced && s.v>3*V) {
+      s.v += Math.round(.65*V); s.boost = Math.max(s.boost,39);
+      s.perfect++; flash(s,"perfect");
+    } else flash(s,"land");
+    if (f.has("axle")) {
+      s.v = Math.round(s.v*(degrees>6000 ? .73 : .97)); flash(s,"axle");
+    }
+    if (f.has("wing")) { s.loose = 56; flash(s,"wing"); }
+    if (f.has("floor") && !s.bounced) {
+      s.vz = Math.round(1.48*V); s.bounced = true; flash(s,"floor");
+    }
+  }
+  function ride(s,input) {
+    const b = s.bike, f = b.fault;
+    const right = !!(input & DRIVE), left = !!(input & BRAKE);
+    const down = !!(input & JUMP), wasDown = !!(s.input & JUMP);
+    // An integer triangle wave tied to wheel rotation, never to the rendering clock.
+    const wave = 100 - Math.abs(Math.floor(s.x/(CM*.55))%400-200);
+    if (s.loose) s.loose--;
+    if (s.boost) s.boost--;
+    if (!s.z && !s.vz) {
+      if (s.delay) {
+        if (!--s.delay) launch(s,wave);
+      } else if (down) {
+        s.charge = Math.min(b.full,s.charge+1);
+      } else if (wasDown && s.charge) {
+        if (f.has("hover")) { s.delay = 17; flash(s,"hover"); }
+        else launch(s,wave);
+      }
+    } else if (down && !wasDown && !s.used) {
+      s.flap = s.used = true;
+      flash(s, f.has("reverse") ? "reverse" : f.has("mouth") ? "mouth" : "glide");
+    }
+    if (!down) s.flap = false;
+    if (s.z || s.vz) {
+      const active = s.flap && ++s.glide<=b.hang && (!f.has("mouth") || s.glide>13);
+      s.vz -= active ? 520 : 1220;
+      if (active) s.v = Math.max(0,s.v-(f.has("reverse")?1080:320));
+      s.z += s.vz;
+      if (right !== left) s.pitch = clamp(s.pitch+(right?390:-390),-55000,55000);
+      else s.pitch -= Math.trunc(s.pitch/98);
+      if (s.z<=0) land(s);
+    } else {
+      s.brake = clamp(s.brake + (left && s.v>V*2 ? 1 : -1),0,24);
+      const slip = right && f.has("feet") && wave>15 && s.v>V*.6;
+      const power = slip ? -55 : Math.round(b.acc*(s.loose ? .58 : 1));
+      if (slip && (s.input !== input || wave<23)) flash(s,"feet");
+      if (left && s.brake===16 && f.has("saddle")) flash(s,"saddle");
+      const drive = right ? (s.charge && s.v>b.top*.95 ? Math.min(0,power) : power) : -72;
+      s.v = Math.max(0,s.v+(left ? -880 : drive)-(s.charge ? 94 : 0));
+      const maxV = Math.round(b.top * (f.has("wheel") ? .93+wave/2000 : 1)) + (s.boost ? V*2 : 0);
+      if (s.v>maxV) s.v = Math.max(maxV,s.v-640);
+      s.pitch = Math.round(s.pitch*.85) + (f.has("saddle") ? s.brake*115 : 0);
+    }
+    s.x += s.v;
+    s.input = input;
+  }
+  function collide(s) {
+    const o = s.obstacle;
+    const gap = o.kind==="gap", pad = o.kind==="boost";
+    const radius = gap ? -24*CM : pad ? 0 : 50*CM;
+    if (s.x < o.x-radius) return;
+    if (s.x > o.end+radius) {
+      s.last = o;
+      s.obstacle = next(o);
+      if (!pad) s.cleared++;
+    } else if (pad) {
+      if (!s.z && s.pad !== o.index) {
+        s.pad = o.index; s.boost = 110;
+        s.v = Math.min(s.bike.top+2*V,s.v+2*V); flash(s,"boost");
+      }
+    } else {
+      const front = s.x <= (o.x+o.end)/2;
+      const lowPoint = s.z - Math.round(s.pitch*(front?1:-1)*CM/1650);
+      const hit = gap ? s.z<=0 : o.kind==="net" ? s.z>o.h : lowPoint<o.h;
+      if (hit) { s.reason = o.kind; flash(s,"crash"); }
+    }
+  }
+  function tick(s,mask,training=false) {
+    if (s.reason) return;
+    s.t++;
+    ride(s,mask);
+    if (!training) collide(s);
+  }
+  // A race has one clock. No offset, head start, rescaling, drafting or rider collision.
+  function race(profile,rivals=[]) {
+    const player = start(profile);
+    const ghosts = rivals.map(record=>({record,s:start(record.bike),cursor:0,mask:0}));
+    const changes = [];
+    function step(mask) {
+      if (player.reason) return;
+      if (player.input!==mask && changes.length<=maxChanges) changes.push(player.t*8+mask);
+      tick(player,mask);
+      for (const g of ghosts) {
+        if (g.s.reason) continue;
+        const v = g.record.keys[g.cursor];
+        if (Math.floor(v/8)===g.s.t) { g.mask=v%8; g.cursor++; }
+        tick(g.s,g.mask);
+        if (g.s.t===g.record.ticks && !g.s.reason) g.s.reason="stop";
+      }
+    }
+    return {player,ghosts,step,changes};
+  }
+  const distance = s => Math.floor(s.x/CM);
+  function finish(session,bike,name) {
+    const {player:p,changes} = session;
+    if (!p.reason) p.reason="stop";
+    const cm = distance(p);
+    return {version:RULES,course:COURSE,seed:SEED,name,bike,ticks:p.t,cm,reason:p.reason,
+      keys:changes.slice(),map:mapTo(cm)};
+  }
+  function verify(r) {
+    valid(r && r.version===RULES && r.course===COURSE && r.seed===SEED,"赛道或回放版本不匹配，请使用南风栈桥第 01 期。");
+    valid(typeof r.name==="string" && r.name.length>0 && r.name.length<=32 && !/[\p{C}<>]/u.test(r.name));
+    valid(Number.isSafeInteger(r.ticks) && r.ticks>0 && r.ticks<=maxTicks,"分享限 30 分钟以内的有效骑行。");
+    valid(Number.isSafeInteger(r.cm) && r.cm>=0 && r.cm<=r.ticks*12);
+    valid(Array.isArray(r.keys) && r.keys.length<=maxChanges && r.keys.length<=r.ticks);
+    valid(Array.isArray(r.map) && r.map.length<2500);
+    const b = r.bike;
+    valid(b && Array.isArray(b.scores) && b.scores.length===5 && b.scores.every(v=>Number.isInteger(v)&&v>=0&&v<=100));
+    valid(Array.isArray(b.faults) && b.faults.length<=faults.length && b.faults.every(f=>faults.includes(f)));
+    let previous=-1,mask=0;
+    for (const change of r.keys) {
+      const t = Math.floor(change/8);
+      valid(Number.isSafeInteger(change) && t>previous && t<r.ticks && change%8!==mask,"按键时间不连续。");
+      previous=t; mask=change%8;
+    }
+    const expected = mapTo(r.cm);
+    valid(expected.length===r.map.length && expected.every((o,i)=>Array.isArray(r.map[i]) && r.map[i].length===4 &&
+      o.every((value,k)=>r.map[i][k]===value)),"赛道上的障碍与本期不一致。");
+    const s = start(b);
+    mask=0;
+    for (let i=0;s.t<r.ticks && !s.reason;) {
+      if (Math.floor(r.keys[i]/8)===s.t) mask=r.keys[i++]%8;
+      tick(s,mask);
+    }
+    valid(s.t===r.ticks && (s.reason||"stop")===r.reason && distance(s)===r.cm,"重演的距离或结束原因不同，已跳过这条记录。");
+    return s;
+  }
+  const api = Object.freeze({HZ,V,M,CM,DRIVE,BRAKE,JUMP,COURSE,SEED,RULES,maxTicks,maxChanges,
+    faults,names,fail,stats,next,mapTo,start,tick,race,distance,finish,verify});
+  if (typeof module!=="undefined" && module.exports) module.exports=api;
+  else root.PelicanEngine=api;
+})(globalThis);

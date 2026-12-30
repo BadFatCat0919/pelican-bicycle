@@ -1,0 +1,24 @@
+name: Race checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check game source, drawings and recorded opponents
+        run: |
+          for script in docs/*.js tools/*.cjs; do node --check "$script"; done
+          node tools/catalog.cjs --check
+          node tools/riders.cjs --check
+      - name: Replay and data tests
+        run: node --test

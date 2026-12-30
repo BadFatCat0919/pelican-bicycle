@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <title>试车棚 · 鹈鹕骑自行车大战</title>
+  <link rel="icon" href="logo.svg">
+  <style>
+    :root{--ink:#173547;--muted:#516c76;--line:#d9e1da;--paper:#fffef9;--foam:#ecf4ee;--accent:#c23a20;--teal:#06776c;--yellow:#ffcc60;--deep:#102b3c}
+    *{box-sizing:border-box}
+    body{margin:0;background:#f4f4eb;color:var(--ink);font:15px/1.56 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+    button,input,textarea{font:inherit;color:inherit}
+    button{cursor:pointer;display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:42px;border:1px solid var(--line);border-radius:11px;background:var(--paper);padding:8px 15px;font-size:14px;font-weight:700;line-height:1.4;transition:background-color .18s,border-color .18s,transform .18s}
+    button:hover:not(:disabled){border-color:var(--ink)}
+    button:active:not(:disabled){transform:translateY(1px)}
+    :focus-visible{outline:3px solid #f09027;outline-offset:3px}
+    button:disabled{cursor:default;opacity:.7}
+    button svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+    .solid{color:#fff;background:var(--ink);border-color:var(--ink)}
+    .solid:hover:not(:disabled){background:#25536b}
+    .ghost{background:transparent;border-color:transparent}
+    .flame{color:white;background:#c13921;border-color:#c13921}
+    .flame:hover:not(:disabled){background:#a22c19}
+    [hidden]{display:none!important}
+    h1,h2,h3,p,figure{margin:0}
+    a{color:var(--teal)}
+    .wrap{max-width:1190px;margin:0 auto;padding:0 clamp(14px,3vw,40px)}
+    header{background:var(--paper);border-bottom:1px solid var(--line)}
+    header .wrap,.brand,.actions,.space,.tabs,.shelf,.readout,.legend,.tools,.nav-issue,.diagnosis,.key,.chart-title,.benefit{display:flex;align-items:center;gap:10px}
+    header .wrap,.space,.shelf,.readout,.tools,.chart-title{justify-content:space-between}
+    header .wrap{min-height:78px;flex-wrap:wrap;gap:12px;padding-block:12px}
+    .brand{font-size:clamp(17px,2.1vw,21px);white-space:nowrap;font-weight:900;letter-spacing:-.045em}
+    .brand img,.brand svg{width:53px;height:44px;flex:none}
+    .brand span{font-size:13px;color:var(--muted);letter-spacing:.06em;border-left:1px solid var(--line);margin-left:4px;padding-left:15px;font-weight:600}
+    .shelf{margin:24px 0 16px;gap:12px;align-items:flex-start}
+    .shelf h1{font-size:15px;font-weight:800;line-height:40px;flex:none}
+    .tabs{flex-wrap:wrap;gap:5px;flex:1}
+    .tabs button{border:1px solid transparent;background:transparent;color:var(--muted);padding:7px 13px;min-height:40px}
+    .tabs button[aria-pressed=true]{background:var(--paper);border-color:#b2c7c5;box-shadow:0 1px 2px #17354712;color:var(--ink)}
+    .tabs button[aria-pressed=true]::before{content:"";width:7px;height:7px;border-radius:9px;background:var(--accent)}
+    .meta{font-size:13px;font-weight:600;color:var(--muted)}
+    .pit{display:grid;grid-template-columns:minmax(0,1.36fr) minmax(0,1fr);border:1px solid #cfdbd6;border-radius:22px;background:var(--paper);box-shadow:0 5px 18px #25433805;overflow:hidden}
+    .left{border-right:1px solid var(--line);display:flex;flex-direction:column}
+    .stage{position:relative;overflow:hidden;background:#c7e9e5;min-height:clamp(355px,36vw,432px);isolation:isolate;flex:1}
+    #bike{display:block;position:absolute;inset:0;height:100%;width:100%}
+    .identity{position:absolute;top:23px;left:26px;pointer-events:none}
+    #name{font-weight:900;font-size:clamp(25px,3.2vw,36px);letter-spacing:-.04em;line-height:1.2;max-width:62%;overflow-wrap:anywhere}
+    .identity{width:90%}
+    #source{display:block;color:#375d68;font-size:12px;margin-top:5px;font-weight:650}
+    .dial{position:absolute;right:22px;top:24px;text-align:right;line-height:1.05;font-variant-numeric:tabular-nums}
+    .dial .mph{font-weight:850;font-size:30px;letter-spacing:-1.5px;font-style:italic}
+    .dial .unit{font-size:12px;font-weight:700}
+    .dial .note{font-size:11px;display:block;margin-top:6px;color:#385964}
+    .tools{padding:12px clamp(12px,1.75vw,22px);background:#eff6ef;flex-wrap:wrap;gap:5px;border-bottom:1px solid var(--line)}
+    .tools button{padding:7px 12px;font-size:13px}
+    .tools .ghost[aria-pressed=true]{background:#d5ece6;color:#075a51}
+    .tools .ghost[aria-pressed=true] svg{fill:#62cfba}
+    .tools .solid{min-width:98px}
+    #jump{background:#ffd483;border-color:#dfae55;touch-action:none;user-select:none;-webkit-user-select:none;min-width:86px}
+    #jump.pressed{background:#ffb03b;box-shadow:inset 0 3px #b27e2b40;transform:translateY(1px)}
+    .controls{color:#435f68;padding:10px 21px;font-size:13px;background:#f7faf3;border-bottom:1px solid var(--line);line-height:1.6}
+    #action{display:inline-block;min-width:4em;color:#9e301c;font-weight:750;padding-right:7px}
+    kbd{font:inherit;font-weight:bold;color:#173547}
+    .diag{padding:19px clamp(16px,2.3vw,29px) 24px;min-height:145px}
+    .diag h3{font-size:19px;letter-spacing:-.02em}
+    #diagnosis{font-size:14px;margin-top:6px}
+    #tip{font-size:14px;color:var(--teal);font-weight:650;margin-top:3px}
+    .nav-issue{gap:2px}
+    .nav-issue button{min-height:30px;font-size:18px;height:30px;width:32px;padding:0}
+    .alert{padding:10px;color:#813919;background:#fff1d3;border-radius:8px;font-size:13px;margin-top:8px}
+    .right{padding:24px clamp(15px,2.3vw,28px);display:flex;flex-direction:column;gap:12px}
+    .chart-title h2{font-size:21px;letter-spacing:-.02em}
+    .stamp{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:10px;background:var(--foam);color:var(--teal);font-size:12px;font-weight:800}
+    .stamp.golden{background:#ffdf8b;color:#634009}
+    #radar{display:block;width:100%;max-height:295px;min-height:236px;overflow:visible}
+    .legend{justify-content:center;flex-wrap:wrap;gap:16px;color:var(--muted);font-size:12px;margin-top:3px}
+    .legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+    .legend i{width:14px;height:0;border-top:3px solid var(--teal)}
+    .legend i.basic{border-top:2px dashed #6c8393}
+    .legend i.target{border-top:2px dotted var(--accent)}
+    .readout{padding:13px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);gap:10px;font-size:13px;flex-wrap:wrap}
+    .readout>span{display:flex;flex-direction:column;gap:2px;color:var(--muted)}
+    .readout b{color:var(--ink);font-size:21px;font-variant-numeric:tabular-nums;font-weight:800}
+    #draw-line{font-size:14px;line-height:1.55;min-height:43px}
+    .bottom{margin-top:auto}
+    .bottom .actions{gap:8px;flex-wrap:wrap}
+    .bottom button{flex:1;white-space:nowrap}
+    .bottom .fine{font-size:12px;color:var(--muted);margin:10px 0 0}
+    details{border-radius:16px;background:var(--paper);border:1px solid var(--line);margin:18px 0;overflow:hidden}
+    summary{cursor:pointer;padding:17px 22px;font-size:15px;font-weight:700;list-style-position:inside}
+    details[open] summary{border-bottom:1px solid var(--line)}
+    .stats{display:grid;grid-template-columns:repeat(5,1fr);margin:18px 0}
+    .stat{padding:3px 20px;border-right:1px solid var(--line);min-width:0}
+    .stat:last-child{border:0}
+    .stat h3{font-size:15px}
+    .stat strong{font-size:24px;color:var(--teal);font-variant-numeric:tabular-nums}
+    .stat p{font-size:13px;color:var(--muted);margin:5px 0}
+    .stat .info{color:var(--ink);font-weight:700}
+    .calc{font-size:13px;color:var(--muted);padding:14px 22px 18px;background:#edf3ef}
+    footer{color:var(--muted);font-size:13px;padding:2px 0 27px}
+    dialog{width:min(560px,94vw);border:1px solid var(--line);border-radius:17px;color:var(--ink);background:var(--paper);padding:22px;margin:auto;box-shadow:0 15px 90px #00213b26}
+    dialog::backdrop{background:#0b283980}
+    dialog h2{font-size:21px}
+    dialog .space{margin-bottom:12px}
+    dialog p{font-size:14px;color:var(--muted);margin-bottom:8px}
+    dialog button[aria-label="关闭"]{font-size:22px;min-width:42px}
+    dialog textarea{width:100%;resize:vertical;min-height:180px;border-radius:12px;background:#f3f6ee;border:1px solid #c6d3ce;padding:13px;line-height:1.55;font-size:14px;margin:6px 0}
+    dialog .actions{justify-content:flex-end;flex-wrap:wrap}
+    #error{font-size:14px;color:#a6261a;margin:8px 0}
+    #copy-status{color:var(--teal);font-size:13px}
+    label[for="file"]{display:block;padding:15px;border:1px dashed #98b6b2;background:#f1f7f0;margin:12px 0;border-radius:12px;font-weight:700;cursor:pointer}
+    input[type=file]{display:block;max-width:100%;margin-top:9px;font-size:13px}
+    .drag .pit{outline:4px dashed var(--teal);outline-offset:4px}
+    @media(max-width:900px){.pit{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.tools button{padding:7px}.tools .solid{min-width:76px}.tools .ghost{gap:3px}.brand span{display:none}.stat{padding:0 11px}.shelf{margin-top:12px}}
+    @media(max-width:725px){
+      .wrap{max-width:610px}
+      header .wrap{align-items:center;justify-content:space-between;gap:8px;padding-block:10px}
+      .brand{font-size:18px}.brand svg{width:43px;height:37px}
+      header .actions button{font-size:12px;padding:8px 9px}
+      .shelf{flex-direction:column;gap:2px;margin-bottom:12px}
+      .shelf h1{display:none}
+      .tabs{gap:4px}
+      .tabs button{font-size:13px;padding:6px 9px}
+      .pit{grid-template-columns:1fr}
+      .left{border-right:none;border-bottom:1px solid var(--line)}
+      .stage{min-height:clamp(290px,76vw,418px)}
+      .diag{min-height:0;padding:14px 16px 17px}
+      .right{padding:15px 16px 19px}
+      #radar{max-height:265px}
+      .identity{left:16px;top:16px}.dial{right:17px;top:18px}
+      .tools{padding:8px 12px}
+      .stats{grid-template-columns:1fr;gap:0;margin:0 15px}
+      .stat{padding:10px 0;border-right:none;border-bottom:1px solid var(--line)}
+      .stat h3{display:flex;align-items:center;gap:8px}.stat p{margin:1px 0}
+      .stat:last-child{border-bottom:0}.legend{gap:12px}
+      dialog textarea{font-size:16px}button{min-height:44px}
+    }
+    @media(max-width:515px){header .wrap{justify-content:flex-start}header .actions{width:100%}header .actions button{flex:1;white-space:nowrap}.tabs{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.tabs button{padding-inline:2px}.tools button{font-size:12px}.stamp{padding:4px 8px}.tools{gap:2px}.tools .ghost svg{display:none}.dial .mph{font-size:24px}.readout>span{font-size:12px}.readout b{font-size:18px}.chart-title h2{font-size:19px}}
+    @media(max-width:950px){.tools .ghost svg{display:none}.tools button{padding:6px 8px}.controls{padding:8px 14px}}
+    @media(max-width:420px){.tools{display:grid;grid-template-columns:1fr 1fr;gap:5px}.controls{font-size:12px}.tools button{font-size:13px}.controls kbd{white-space:nowrap}}
+    @media(prefers-reduced-motion:reduce){button{transition:none}}
+    .brand{color:var(--ink);text-decoration:none}
+    .home{font-weight:700;font-size:14px;text-decoration:none;padding:8px}
+    .home:hover{text-decoration:underline}
+    #advance{background:#007368;border-color:#007368;color:white}
+    #advance:hover{background:#075c58}
+    #advance:disabled{opacity:.58}
+    #reveal:not(.flame){background:#fffef9;color:#173547}
+    .shelf{align-items:center;gap:10px}
+    .tabs button{padding:6px 10px}
+    .tabs{gap:3px}
+    .identity{top:20px}
+    #name{max-width:73%}
+    @media(max-width:670px){header .wrap{gap:6px}.shelf{margin:12px 0}.shelf h1{display:none}.tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:4px}.tabs button{flex:none;min-height:36px}.home{font-size:13px;padding:3px}.actions{gap:6px;flex-wrap:wrap}.actions button{font-size:13px;padding-inline:9px}header .brand{width:100%}.stage{min-height:310px}.bottom button{font-size:14px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <svg viewBox="0 0 65 50" aria-hidden="true" stroke="#173547" stroke-width="2.6" stroke-linejoin="round">
+          <path d="M4 39L15 29Q7 7 23 6Q34 4 37 17L38 24L27 27L24 43Z" fill="#fffdf1"/>
+          <path d="M33 16Q51 14 62 22Q47 40 30 21Z" fill="#ffb944"/>
+          <path d="M31 18L62 22" fill="none"/><circle cx="24" cy="16" r="2.6" fill="#173547" stroke="none"/>
+          <path d="M12 12Q14 -4 33 6L43 9Z" fill="#ec5a39"/>
+          <path d="M6 30L26 35L25 42L2 35Z" fill="#068c81"/>
+        </svg>
+        鹈鹕骑自行车大战<span>试车棚</span>
+      </a>
+      <div class="actions">
+        <a href="index.html" class="home">← 回赛道</a>
+        <button id="prompt-btn"><svg viewBox="0 0 24 24"><path d="M5 15H3V3H15V5"/><rect x="8" y="8" width="13" height="13" rx="2"/></svg>绘图提示词</button>
+        <button class="solid" id="load-btn"><svg viewBox="0 0 24 24"><path d="M12 16V3M6 9L12 3L18 9M4 16V21H20V16"/></svg>导入我的整车</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="shelf">
+      <h1>试骑样车</h1>
+      <div id="samples" class="tabs" role="group" aria-label="选择整车样例"></div>
+    </div>
+    <section class="pit" aria-label="整车评估">
+      <div class="left">
+        <figure class="stage">
+          <canvas width="960" height="720" id="bike" role="img" aria-label="已导入的鹈鹕及自行车"></canvas>
+          <div class="identity"><h2 id="name">浪花号</h2><span id="source">南风栈桥 · 整车试骑</span></div>
+          <div class="dial"><span class="mph" id="speed">0</span><span class="unit"> km/h</span><span class="note">无障碍试骑</span></div>
+        </figure>
+        <div class="tools">
+          <button class="solid" id="ride" aria-pressed="false">开始试骑</button>
+          <button id="jump" aria-label="按住蓄力，松开跳跃，空中再按兜风">按住蓄力</button>
+          <button id="pins" class="ghost" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2V7M12 17V22M2 12H7M17 12H22"/></svg>车检标记</button>
+          <button id="download" class="ghost"><svg viewBox="0 0 24 24"><path d="M12 3V15M6 9L12 15L18 9M4 17V21H20V17"/></svg>下载样车</button>
+        </div>
+        <div class="controls"><span id="action">待发车</span><kbd>→</kbd> 蹬车　<kbd>←</kbd> 刹车　<kbd>空格</kbd> 按住蓄力、松开跳，空中再按兜风</div>
+        <section class="diag" aria-live="polite">
+          <div class="space">
+            <h3 id="fault">整车检查</h3><span class="meta" id="fault-count"></span>
+            <div class="nav-issue" id="more-faults" hidden><button id="prev-fault" aria-label="上一项车检结果">‹</button><button id="next-fault" aria-label="下一项车检结果">›</button></div>
+          </div>
+          <p id="diagnosis"></p><p id="tip"></p>
+          <div id="uncertain" class="alert" hidden></div>
+        </section>
+      </div>
+      <section class="right">
+        <div class="chart-title"><h2>五维骑感</h2><span class="stamp" id="rank"></span></div>
+        <div>
+          <svg id="radar" viewBox="0 0 360 282" role="img" aria-label="起步、极速、弹跳、滞空、稳定五项性能雷达图"></svg>
+          <div class="legend"><span><i></i><span id="series">本期性能</span></span><span><i class="basic"></i>绘图底分</span><span><i class="target"></i>85 分线</span></div>
+        </div>
+        <div class="readout">
+          <span>结构完成度<b id="craft">—</b></span>
+          <span>五边形战士概率<b id="odds">—</b></span>
+          <span>赛道期次<b id="period">01</b></span>
+        </div>
+        <p id="draw-line" aria-live="polite"></p>
+        <div class="bottom">
+          <div class="actions"><button id="reveal" class="flame">揭晓本期手感</button><button id="advance">骑它上赛道 →</button></div>
+          <p class="fine">五项都达到 85 分才能获得称号。同一期里同一幅画只抽一次。换颜色、改文件名或重看结果都不会重抽。</p>
+        </div>
+      </section>
+    </section>
+    <details id="breakdown" open>
+      <summary>哪里画得好，骑起来有什么不同</summary>
+      <div class="stats" id="metrics"></div>
+      <div class="calc">每项潜力由车身比例占 35%、相关部件画得准不准占 40%、整体结构完成度占 25% 计算。潜力换算为 30 至 82 分的底分，再叠加全车手气和单项浮动。图层未识别时显示试算值。这里测量的是图形和部件关系，无法评判美术风格。试骑与正式上场共用同一套手感。</div>
+    </details>
+    <footer>车检和试骑都在本机完成。主动分享轨迹时，整车图案才会随成绩一起导出。</footer>
+  </main>
+  <dialog id="upload-dialog" aria-labelledby="upload-title">
+    <div class="space"><h2 id="upload-title">导入整辆车</h2><button class="ghost" data-close aria-label="关闭">×</button></div>
+    <p>可直接把 SVG 拖到页面里，或粘贴模型返回的源码。使用 480 × 360 画布和提示词中的部件名，文件上限 128 KB。</p>
+    <label for="file">选择本地文件<input id="file" type="file" accept="image/svg+xml,.svg"></label>
+    <textarea id="source-input" placeholder="粘贴完整的 <svg>…</svg>" aria-label="SVG 源码" spellcheck="false"></textarea>
+    <div id="error" role="alert"></div>
+    <div class="actions"><button class="ghost" data-close>取消</button><button id="confirm" class="solid">开始车检</button></div>
+  </dialog>
+  <dialog id="prompt-dialog" aria-labelledby="prompt-title">
+    <div class="space"><h2 id="prompt-title">把这段话发给你的模型</h2><button class="ghost" data-close aria-label="关闭">×</button></div>
+    <p>可在最前面补一句自己的创意，比如“这是一位刚下班的深海邮差，喜欢骑折叠车”。</p>
+    <textarea id="prompt-text" readonly rows="13" aria-label="绘图提示词"></textarea>
+    <div class="actions"><span id="copy-status" role="status"></span><button id="copy" class="solid">复制提示词</button></div>
+  </dialog>
+  <script src="engine.js"></script>
+  <script src="inspection.js"></script>
+  <script src="catalog.js"></script>
+  <script src="vehicles.js"></script>
+  <script src="garage.js"></script>
+</body>
+</html>

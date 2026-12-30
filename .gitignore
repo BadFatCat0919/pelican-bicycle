@@ -1,0 +1,9 @@
+# Local design notes, QA artifacts and personal replays
+/docs/design-v0.1.md
+/*.zip
+/private/
+/.local/
+*.pelican
+.DS_Store
+Thumbs.db
+node_modules/

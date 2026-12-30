@@ -1,0 +1,157 @@
+// Optional end-to-end checks. Install Playwright and a Chromium browser in your development environment.
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const {once}=require("node:events");
+const fs=require("node:fs"),path=require("node:path");
+const R=require("../docs/records.js"), E=require("../docs/engine.js");
+const serve=require("./serve.cjs");
+const {demos}=require("./riders.cjs");
+const render=process.env.PELICAN_SCREENSHOTS;
+const width=1360,height=900;
+async function main() {
+  const server=serve().listen(0,"127.0.0.1");await once(server,"listening");
+  const site="http://127.0.0.1:"+server.address().port+"/";
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true,channel:process.env.PELICAN_CHANNEL||undefined});
+    const errors=[];
+    const newPage=async()=>{
+      const p=await browser.newPage({viewport:{width,height}});
+      p.setDefaultTimeout(7000);
+      p.on("pageerror",error=>errors.push(error.message));
+      p.on("console",m=>{if(m.type()==="error"&&!m.text().includes("favicon"))errors.push(m.text().slice(0,150))});
+      return p;
+    };
+    const snap=async(p,file)=>{
+      if(render)await p.screenshot({path:path.join(render,file+".png"),fullPage:true});
+    };
+    const p=await newPage();
+    await p.clock.install({time:new Date("2026-01-01T01:00:00Z")});
+    await p.clock.pauseAt(new Date("2026-01-01T01:00:02Z"));
+    const advance=async(n)=>{
+      for(let left=n;left>0;left-=100)await p.clock.fastForward(Math.min(100,left));
+    };
+    const click=(page,id)=>page.locator("#"+id).click();
+    const phase=page=>page.locator("body").getAttribute("data-phase");
+    await p.goto(site);
+    assert.equal(await p.locator("#total").innerText(),"2 / 3");
+    await snap(p,"home");
+    await click(p,"rename");
+    await p.locator("#panel input").fill("飞行小队");
+    await p.locator("#panel input").press("Enter");
+    await p.keyboard.down("ArrowRight");
+    await advance(1000);
+    assert.equal(await phase(p),"count");
+    assert.equal(await p.locator("#distance").textContent(),"0.0");
+    await snap(p,"count");
+    await advance(3900);
+    assert.equal(await phase(p),"race");
+    const metres=async()=>Number(await p.locator("#distance").textContent());
+    assert.ok(await metres()>11 && await metres()<15);
+    await p.keyboard.down("Space");
+    await advance(750);
+    assert.ok(await metres()>18 && await metres()<22);
+    await p.keyboard.up("Space");
+    await advance(360);await p.keyboard.up("ArrowRight");
+    await snap(p,"jump");
+    await p.keyboard.press("p");
+    const atPause=await metres();await advance(800);
+    assert.equal(await metres(),atPause);
+    assert.equal(await phase(p),"pause");
+    await p.keyboard.press("p");await p.keyboard.down("ArrowRight");
+    await advance(1300);assert.ok(await metres()>30);
+    await p.keyboard.up("ArrowRight");await click(p,"stop");
+    assert.equal(await phase(p),"end");
+    await snap(p,"result");
+    await click(p,"share");
+    const waiting=p.waitForEvent("download");
+    await p.getByRole("button",{name:/下载 3 人比赛包/}).click();
+    const artifact=await waiting,raw=fs.readFileSync(await artifact.path(),"utf8");
+    const runs=R.parse(raw,b=>b);assert.equal(runs.length,3);assert.equal(runs[0].name,"飞行小队");
+    await p.locator('#panel input[type="checkbox"]').check();await p.locator("#panel .accent").click();
+    const post=await p.locator("#panel textarea").inputValue();
+    const decoded=await R.decode(post,b=>b);
+    assert.deepEqual(decoded.run,runs[0]);assert.equal(decoded.refs.length,0);
+    await click(p,"close");await click(p,"back-home");
+    await click(p,"history");assert.match(await p.locator("#panel").innerText(),/飞行小队/);
+    await click(p,"close");await p.keyboard.press("r");
+    await advance(200);assert.equal(await p.locator("#distance").textContent(),"0.0");
+    await p.close();
+    console.log("PASS keyboard charge, jump, pause, result, history, R, share and three-rider export");
+
+    const q=await newPage();
+    await q.goto(site);
+    await click(q,"import");
+    await q.locator("#race-file").setInputFiles({name:"S01.pelican",mimeType:"application/json",buffer:Buffer.from(raw)});
+    await q.locator("#modal").waitFor({state:"hidden"});
+    assert.equal(await q.locator("#total").innerText(),"3 / 3");
+    assert.match(await q.locator("#rivals").innerText(),/飞行小队/);
+    await click(q,"garage");
+    await q.locator("#radar text").first().waitFor();
+    await snap(q,"garage");
+    const results=await q.evaluate(()=>window.PelicanVehicles.samples.map((_,i)=>{
+      const B=window.PelicanVehicles,r=B.build(i);
+      const d=B.build(B.source(i));
+      const copy=B.build(d.bike.art);
+      if (copy.result.key!==r.result.key || r.result.absent.length)throw Error("rig "+i);
+      if (JSON.stringify(r.sheet)!==JSON.stringify(copy.sheet))throw Error("draw changed");
+      return r.bike.faults;
+    }));
+    assert.deepEqual(results,[[],[],[],["saddle"],["feet"],["wheel"],["wing"],["reverse"]]);
+    await click(q,"load-btn");
+    await q.locator("#source-input").fill('<svg viewBox="0 0 480 360"><script>throw 1</script></svg>');
+    await click(q,"confirm");
+    assert.ok((await q.locator("#error").innerText()).length);
+    const art=fs.readFileSync(path.join(__dirname,"../docs/examples/parcel.svg"),"utf8")
+      .replace("#0caf86","#b069e7").replace("<g id=","<!-- local notes --><g id=");
+    await q.locator("#source-input").fill(art);
+    await click(q,"confirm");
+    assert.equal(await q.locator("#advance").isDisabled(),true);
+    await click(q,"reveal");await click(q,"advance");
+    await q.locator("#bike-name").getByText("我的鹈鹕").waitFor();
+    assert.equal(await q.locator("#total").innerText(),"3 / 3");
+    const myArt=await q.evaluate(()=>window.PelicanVehicles.load().bike.art);
+    assert.ok(myArt.includes("#b069e7")&&!myArt.includes("local notes"));
+    await q.setViewportSize({width:390,height:844});await q.waitForTimeout(100);
+    assert.ok(await q.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await snap(q,"phone");
+    await q.getByText("飞行小队",{exact:true}).first().click();
+    await q.getByRole("button",{name:"借骑这辆车"}).click();
+    assert.equal(await q.locator("#bike-name").innerText(),"浪花号");
+    await click(q,"start");
+    await q.waitForTimeout(120);await snap(q,"phoneStart");
+    await q.close();
+    console.log("PASS independent browser import, all sample bikes, invalid SVG, custom car, loan and phone layout");
+
+    const t=await newPage();
+    const [a,b]=demos();
+    const comment=async(id,r,refs=[])=>({id,body:await R.markdown(r,refs),
+      issue_url:"https://api.github.com/repos/"+R.repo+"/issues/"+R.issue,user:{login:"rider"+id}});
+    const comments=[await comment(100,a),await comment(101,b,[[100,R.id(a)]])];
+    await t.route("https://api.github.com/**",async route=>{
+      const url=route.request().url();
+      assert.equal(route.request().method(),"GET");
+      const reply=url.includes("?per_page")?comments:comments.find(c=>url.endsWith("/"+c.id));
+      assert.ok(reply);
+      await route.fulfill({json:reply,headers:{"Access-Control-Allow-Origin":"*"}});
+    });
+    await t.goto(site+"#board");
+    await t.getByText(/@rider101/).waitFor();
+    await t.getByText("整组参赛",{exact:true}).first().click();
+    await t.locator("#modal").waitFor({state:"hidden"});
+    assert.equal(await t.locator("#total").innerText(),"2 / 3");
+    assert.match(await t.locator("#rivals").innerText(),/公开轨迹/);
+    await t.goto(site+"#race=101");
+    await t.locator("#modal").waitFor({state:"hidden"});
+    await click(t,"import");
+    await t.locator("#panel textarea").fill(post);
+    await t.getByRole("button",{name:"载入粘贴内容"}).click();
+    await t.locator("#modal").waitFor({state:"hidden"});
+    assert.equal(await t.locator("#total").innerText(),"1 / 3");
+    assert.ok(E.verify(runs[0]).x>0);
+    await t.close();
+    console.log("PASS public comment references (mocked API), comment link and clipboard import");
+    assert.deepEqual(errors,[]);
+  }finally{await browser?.close();server.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1});
