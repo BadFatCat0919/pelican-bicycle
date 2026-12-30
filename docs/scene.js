@@ -15,7 +15,18 @@
     feet:"蹬了个寂寞",wing:"看！我没扶！",wheel:"借个弹力！",reverse:"嘴刹！",
     axle:"轮子等等我！",floor:"咚、咚！",hover:"等等我的车！",mouth:"嘴还在路上…"
   };
-  const pathCache=new Map(),rigCache=new WeakMap();
+  const pathCache=new Map(),rigCache=new WeakMap(),mounts=new WeakMap();
+  // The wheel midpoint belongs on the starting line. The visual centre of
+  // a custom drawing can be elsewhere, especially with an oversized bill.
+  function mount(car){
+    if(mounts.has(car))return mounts.get(car);
+    const {layers,all}=car.result,a=layers["rear-wheel"],b=layers["front-wheel"];
+    const center=(a?.x??58)+(b?.x??178),floor=(a&&b?Math.max(a.b,b.b):all.b)*2+2;
+    const span=Math.max(325,all.w*2),lift=car.bike.faults.includes("hover")?10:0;
+    const geometry={center,floor,span,dx:(all.x*2-center)/span,dy:(all.y*2-floor-lift/2)/span,
+      w:all.w*2/span,h:(all.h*2+lift)/span};
+    mounts.set(car,geometry);return geometry;
+  }
   function create(canvas) {
     const c=canvas.getContext("2d",{alpha:false});
     let W=1200,H=520,sea=290,deck=420,cx=280,px=54,back=300,cam=0,now=0,night=false,theme=scenery[0],small=false;
@@ -337,11 +348,7 @@
         rigCache.set(car,{layers:B.layers(car,res),resolution:res});
       }
       const {layers}=rigCache.get(car),result=car.result,f=s.bike.fault;
-      const a=result.layers["rear-wheel"],b=result.layers["front-wheel"];
-      const left=a?a.x*2:116,right=b?b.x*2:356;
-      const center=(right+left)/2,base=Math.max(a?.b||0,b?.b||0)*2+2||result.all.b*2+2;
-      const floor=a&&b?base:result.all.b*2+2;
-      const factor=width/Math.max(325,result.all.w*2);
+      const {center,floor,span}=mount(car),factor=width/span;
       const angle=s.x/E.M*1.428,step=Math.sin(angle*2),braking=s.brake/24;
       const tilt=s.pitch*Math.PI/180000+(f.has("wing")&&s.loose?step*.09:0);
       const lift=s.z/E.M*px+(f.has("wheel")?Math.abs(step)*7*factor:0);
@@ -406,8 +413,9 @@
     function showLobby(car,s){
       sea=348;deck=551;back=488;cam=0;theme=scenery[0];night=false;
       sky(true);shoreline(true,[]);
-      const width=Math.min(W*.445,515);
-      const x=W*.667;
+      const shape=mount(car);
+      const width=Math.min(W*.445,515,(deck-102)/Math.max(.01,shape.h/2-shape.dy));
+      const x=clamp(W*.667,W*.45-width*(shape.dx-shape.w/2),W*.93-width*(shape.dx+shape.w/2));
       garland(W*.57,45,W*1.03,38,67);
       garland(-12,42,W*.278,35,47);
       c.save();c.globalAlpha=.55;
@@ -430,12 +438,10 @@
     function packRider(e,s,x,y,size,alpha){
       const car=e.car;
       if(!stamps.has(car))stamps.set(car,B.thumbnail(car,132));
-      const image=stamps.get(car),result=car.result,a=result.layers["rear-wheel"],b=result.layers["front-wheel"];
-      const mid=(a?a.x:58)+(b?b.x:178),bottom=(a&&b?Math.max(a.b,b.b):result.all.b)*2+2;
-      const k=size/Math.max(325,result.all.w*2);
+      const image=stamps.get(car),{center,floor,span}=mount(car),k=size/span;
       c.save();c.globalAlpha=alpha;c.translate(x,y-s.z/E.M*px-70*k);c.rotate(s.pitch*Math.PI/180000);
       c.translate(0,70*k);
-      c.drawImage(image,-mid*k,-bottom*k,480*k,360*k);c.restore();
+      c.drawImage(image,-center*k,-floor*k,480*k,360*k);c.restore();
     }
     function showField(state,screen,size){
       const {session,entries,phase}=state, p=session.player;
@@ -506,15 +512,18 @@
       const size=px*2.76;
       const intro=phase==="intro"||phase==="pause"&&state.holdIntro;
       c.save();
-      if(intro&&!reduce.matches){
-        // Move the camera over the actual grid. The chosen rig, wheels,
-        // start markings and other riders all share the same world transform.
-        const u=clamp((state.intro-.45)/.55,0,1);
+      if(intro){
+        // Fit the painted bounds, with space for the title and letterbox.
+        // Reduced motion holds this shot, then cuts straight to the grid.
+        const shape=mount(car),sx=cx+shape.dx*size,sy=deck+shape.dy*size;
+        const fit=Math.min(5.7,W*.52/(shape.w*size),H*.68/(shape.h*size));
+        const time=reduce.matches ? .45 : state.intro;
+        const u=clamp((time-.45)/.55,0,1);
         const blend=1-u*u*(3-2*u);
-        const zoom=1+blend*(3.85+state.intro*.32);
-        c.translate(cx+(W*.54-cx)*blend,H*.5);
+        const zoom=1+blend*(fit*(.97+.03*Math.min(1,time/.45))-1);
+        c.translate(sx+(W*.55-sx)*blend,sy+(H*.49-sy)*blend);
         c.scale(zoom,zoom);
-        c.translate(-cx,-(H*.5+(deck-size*.37-H*.5)*blend));
+        c.translate(-sx,-sy);
       }
       sky(false);
       const obstacles=E.inView(session.camera-(E.REAR+1)*E.M,session.camera+(E.VIEW-E.REAR+1)*E.M);

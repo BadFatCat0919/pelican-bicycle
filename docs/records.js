@@ -346,9 +346,11 @@
     return {entries,skipped};
   }
   function fromURL(raw) {
-    const prefix=post+"#issuecomment-",link=site+"#race=";
-    const s=raw.startsWith(prefix)?raw.slice(prefix.length):raw.startsWith(link)?raw.slice(link.length):"";
-    return /^\d+$/.test(s)&&commentId(Number(s))?Number(s):null;
+    const prefix=post+"#issuecomment-";
+    const match=raw.startsWith(prefix)?raw.slice(prefix.length).match(/^(\d+)$/):
+      raw.startsWith(site)?raw.slice(site.length).match(/^(?:index\.html)?(?:\?v=\d+\.\d+\.\d+)?#race=(\d+)$/):null;
+    const n=Number(match?.[1]);
+    return commentId(n)?n:null;
   }
   const service={repo,web,site,issue,post,maxBytes,metres,safeName,id,validate,unique,file,parse,parseAsync,parsePack,roots,code,
     decode,markdown,lookup,board,lineup,fromURL};

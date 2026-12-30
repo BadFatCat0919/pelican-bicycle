@@ -362,9 +362,9 @@
         if(!publicCache.page&&!initial)loadPublic(viewId,msg,true);
         else if(!items.length&&!initial)note(panel,"目前还没有读到有效的公开记录。跑一局，点「分享成绩」就能参赛。","ok");
       }else if(view==="file"){
-        note(panel,"整组竞速请拖入 .pelican 比赛包，或粘贴赛帖评论链接。单独的回放码只载入本人。导入后可以逐一增减对手。");
+        note(panel,"拖入 .pelican 比赛包，或粘贴同场竞速链接、赛帖评论链接，就能载入整组对手。回放码只载入本人。导入后可以逐一增减对手。");
         const field=node(panel,"textarea");field.rows=3;field.maxLength=70000;
-        field.placeholder="PB1.… 或本期 GitHub 评论链接";field.setAttribute("aria-label","回放码或评论链接");
+        field.placeholder="同场竞速链接、GitHub 评论链接或 PB1.…";field.setAttribute("aria-label","竞速链接、评论链接或回放码");
         const actions=block(panel,"actions");
         button(actions,"选择比赛包",()=>{$("race-file").value="";$("race-file").click()},"primary");
         $("race-file").onchange=()=>readFile($("race-file").files[0],viewId,msg);

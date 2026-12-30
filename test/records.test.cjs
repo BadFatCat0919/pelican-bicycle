@@ -5,6 +5,15 @@ const {ride,demos}=require("../tools/riders.cjs");
 const [first,second]=demos(), bike={art:0,scores:[80,86,73,75,74],faults:[]};
 const myself=ride(bike,60,0,"小鱼");
 const checked=b=>b;
+test("the race link on a release page can also be pasted into the game",()=>{
+  assert.equal(R.fromURL(R.site+"?v=0.2.0#race=8212684967"),8212684967);
+  assert.equal(R.fromURL(R.site+"index.html?v=0.2.1#race=123"),123);
+  assert.equal(R.fromURL(R.site+"#race=123"),123);
+  for(const suffix of ["?v=0.2.1#race=0","garage.html#race=123","?v=bad#race=123",
+                       "?v=0.2.1#race=99999999999999999","#race=123&more"]){
+    assert.equal(R.fromURL(R.site+suffix),null);
+  }
+});
 test("one portable file can hold three distinct runs, including Chinese nicknames",()=>{
   const file=R.file([myself,first,second,first]);
   assert.deepEqual(R.parse(file,checked),[myself,first,second]);

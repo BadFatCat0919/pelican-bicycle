@@ -146,6 +146,50 @@ async function main() {
     await p.close();
     console.log("PASS keyboard charge, jump, pause, result, history, R, share and three-rider export");
 
+    // Keep the complete rider inside the letterbox even when an imported
+    // drawing has a much taller silhouette than any of the sample bikes.
+    const tall=fs.readFileSync(path.join(__dirname,"../docs/examples/tide.svg"),"utf8")
+      .replace('viewBox="0 0 480 360">','viewBox="0 0 480 360"><g transform="matrix(.72 0 0 1.06 63 -12)">')
+      .replace("</svg>","</g></svg>");
+    for(const motion of ["no-preference","reduce"]){
+      const custom=await newPage();
+      await custom.emulateMedia({reducedMotion:motion});
+      await custom.clock.install({time:new Date("2026-01-01T01:00:00Z")});
+      await custom.clock.pauseAt(new Date("2026-01-01T01:00:02Z"));
+      await custom.goto(site+"#bike="+encodeURIComponent(JSON.stringify(tall)));
+      await custom.keyboard.down("ArrowRight");
+      const silhouette=()=>custom.evaluate(()=>{
+        const canvas=document.getElementById("scene"),w=canvas.width,h=canvas.height;
+        const pixels=canvas.getContext("2d").getImageData(0,0,w,h).data;
+        // This bike's navy outline differs from the starting line and the deck.
+        let top=h,bottom=0;
+        for(let y=0;y<h;y++)for(let x=Math.ceil(.29*w);x<.8*w;x++){
+          const i=4*(y*w+x);
+          if(pixels[i]===23&&pixels[i+1]===50&&pixels[i+2]===74){
+            top=Math.min(top,y);bottom=y;
+          }
+        }
+        return {top,bottom,bar:Math.ceil(.036*w),h};
+      });
+      await custom.clock.fastForward(100);
+      const first=await silhouette();
+      for(let k=0;k<6;k++)await custom.clock.fastForward(100);
+      const close=await silhouette();
+      assert.equal(await custom.locator("#intro-name").innerText(),"我的鹈鹕");
+      for(const r of [first,close]){
+        assert.ok(r.top>r.bar && r.bottom<r.h-r.bar && r.bottom-r.top>.55*r.h,
+          motion+" "+JSON.stringify(r));
+      }
+      if(motion==="reduce")assert.deepEqual(first,close);
+      await snap(custom,motion==="reduce"?"static-intro":"tall-intro");
+      for(let k=0;k<11;k++)await custom.clock.fastForward(100);
+      assert.equal(await phase(custom),"count");
+      assert.equal(await custom.locator("#count").getAttribute("data-signal"),"3");
+      assert.equal(await custom.locator("#timer").textContent(),"0:00.00");
+      await custom.close();
+    }
+    console.log("PASS tall imported bike stays inside both animated and reduced-motion close-ups");
+
     const q=await newPage();
     await q.goto(site);
     await click(q,"import");
@@ -269,6 +313,11 @@ async function main() {
     await t.getByText(/@rider101/).waitFor();await t.getByText(/@rider100/).waitFor();
     await click(t,"close");
     console.log("PASS offline download of A+B, C rides and reposts, D loads C+B+A with one pointer");
+    await click(t,"import");
+    await t.locator("#panel textarea").fill(R.site+"?v=0.2.0#race=101");
+    await t.getByRole("button",{name:"载入粘贴内容"}).click();
+    await t.locator("#modal").waitFor({state:"hidden"});
+    assert.equal(await t.locator("#total").innerText(),"2 名");
     await click(t,"import");
     await t.locator("#panel textarea").fill(post);
     await t.getByRole("button",{name:"载入粘贴内容"}).click();
