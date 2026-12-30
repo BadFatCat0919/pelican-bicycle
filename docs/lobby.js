@@ -2,6 +2,7 @@
   "use strict";
   const E=window.PelicanEngine, B=window.PelicanVehicles, R=window.PelicanRecords;
   const $=id=>document.getElementById(id);
+  const Heat=window.PelicanHeat;
   const axes=["起步","极速","弹跳","滞空","稳定"];
   const names={demo:"内置轨迹",public:"公开轨迹",local:"本机轨迹",file:"导入轨迹",cached:"已保存"};
   const time=t=>(t/E.HZ).toFixed(2)+" 秒";
@@ -49,7 +50,9 @@
   }
   const compare=(a,b)=>b.run.cm-a.run.cm || a.run.ticks-b.run.ticks;
   function entry(run,source,extra={}){
-    return {run,source,car:B.build(run.bike.art),display:run.name,key:R.id(run),...extra};
+    const key=extra.cid?"comment-"+extra.cid:(run.uid||R.id(run));
+    let vehicle;
+    return {run,source,get car(){return vehicle??=B.build(run.bike.art)},display:run.name,key,...extra};
   }
   function setup({state,reset,pause}){
     const modal=$("modal"),panel=$("panel");
@@ -59,7 +62,7 @@
     const publicCache={page:0,more:true,skipped:0};
     const byKey=(list,key)=>list.find(e=>e.key===key);
     const distinct=entries=>[...new Map(entries.map(e=>[e.key,e])).values()];
-    const materialize=e=>entry(e.run,"public",{cid:e.cid,author:e.author,refs:e.refs});
+    const materialize=e=>entry(e.run,"public",{cid:e.cid,author:e.author,refs:e.refs,offline:e.offline});
     const nickname=()=>R.safeName(B.store.get("name","路过的鹈鹕"));
     state.name=nickname();
     state.car=B.load();
@@ -86,23 +89,34 @@
       const r=modal.getBoundingClientRect();
       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
     });
-    function readEntry(e,source){
-      const r=R.validate(e.run,B.verify);
-      const publicInfo=source==="cached"&&Number.isSafeInteger(e.cid)&&e.cid>0?{cid:e.cid}: {};
-      return byKey(demos,R.id(r))||entry(r,source,publicInfo);
+    function restore(e){
+      const r=e.run;
+      if(Number.isSafeInteger(e.cid)&&e.cid>0)return entry(r,"cached",{cid:e.cid,
+        author:typeof e.author==="string"?e.author:"",refs:Array.isArray(e.refs)?e.refs:[]});
+      return byKey(demos,R.id(r))||entry(r,"cached");
     }
-    const saved=B.store.get("lineup");
-    if(Array.isArray(saved)&&saved.length<=3){
-      try{state.entries=saved.map(e=>readEntry(e,"cached"))}catch{toast("已跳过不兼容的旧阵容。")}
+    async function loadHeat(){
+      state.loading=true;
+      const controls=[...document.querySelectorAll("#paddock button,#start")];
+      controls.forEach(b=>b.disabled=true);
+      try{
+        const saved=await Heat.load((i,n)=>toast("核对上次阵容 "+i+" / "+n));
+        if(saved)state.entries=saved.map(restore);
+        if($("toast").textContent.startsWith("核对上次阵容"))$("toast").hidden=true;
+      }catch{toast("未能恢复上次阵容，请重新载入比赛包。")}
+      finally{controls.forEach(b=>b.disabled=false);state.loading=false}
+      reset();refresh();hash();
     }
     const old=B.store.get("history",[]);
     if(Array.isArray(old))for(const e of old.slice(0,7)){
-      try{history.push(readEntry(e,"local"))}catch{}
+      try{history.push(entry(R.validate(e.run,B.verify),"local",{refs:e.refs||[]}))}catch{}
     }
     const best=()=>history.slice().sort(compare)[0];
     function commitLineup(list){
-      state.entries=distinct(list).slice(0,3);
-      if(!B.store.set("lineup",state.entries.map(e=>({run:e.run,cid:e.cid}))))toast("浏览器空间不足，阵容只保留到关闭页面。");
+      state.entries=distinct(list);
+      state.saving=Heat.save(state.entries).then(ok=>{
+        if(!ok)toast("浏览器空间不足，请下载比赛包保留阵容。");
+      });
       reset();refresh();
     }
     function refresh(){
@@ -115,10 +129,11 @@
       $("bike-info").textContent=warning?PelicanInspection.faultBook[warning][0]:car.sheet.perfect?"★ 五边形战士":
         car.result.absent.length?"试算":axes[scores.indexOf(Math.max(...scores))]+"见长";
       $("rider-name").textContent=state.name;
-      $("total").textContent=state.entries.length+" / 3";
+      const n=state.entries.length;
+      $("total").textContent=n+" 名";
       const list=$("rivals");list.replaceChildren();
-      list.classList.toggle("three",state.entries.length===3);
-      state.entries.forEach((e,i)=>{
+      list.classList.toggle("three",n>=3);
+      state.entries.slice(0,2).forEach((e,i)=>{
         const item=button(list,"",()=>showDetails(e));
         item.title="查看 "+e.display+" 的轨迹";
         const portrait=block(item,"portrait");portrait.append(B.thumbnail(e.car));
@@ -126,29 +141,47 @@
         const a=block(item,"flex");
         node(a,"span","name",e.display);
         node(a,"strong","",R.metres(e.run.cm)).style.color=PelicanScene.palette[i];
-        node(a,"small","",names[e.source]);
+        node(a,"small","",(i?"下道":"上道")+" · "+names[e.source]);
       });
-      if(!state.entries.length)button(list,"独自骑行 · 添加最多 3 名对手",()=>listPanel("demo"),"no-ghost");
+      if(n>2)button(list,"+"+(n-2)+" 名",()=>listPanel("demo"),"others");
+      if(!state.entries.length)button(list,"独自骑行 · 添加同场对手",()=>listPanel("demo"),"no-ghost");
       const top=best();
       $("best").textContent=top?"最佳 "+R.metres(top.run.cm):"我的成绩";
       miniRadar(state.car);
     }
     function save(run){
-      const row=entry(R.validate(run,B.verify),"local");
+      const row=entry(R.validate(run,B.verify),"local",{refs:R.roots(state.entries)});
       const previous=best();
       const improved=!previous||compare(row,previous)<0;
       const all=distinct([row,...history]);
       history.splice(0,history.length,...all.slice(0,6));
       if(previous&&!improved&&!byKey(history,previous.key))history.push(previous);
-      locallyStored=B.store.set("history",history.map(e=>({run:e.run})));
+      locallyStored=B.store.set("history",history.map(e=>({run:e.run,refs:e.refs})));
       if(!locallyStored)toast("本机未能保存记录，请下载比赛包。");
       refresh();
       return {row,improved};
     }
+    function ranking(rows,page=0){
+      open("完整排名 · "+rows.length+" 名骑手");
+      const player=rows.find(r=>r.me);
+      note(panel,"你的名次　"+player.position+" / "+rows.length+"　·　"+R.metres(player.run.cm),"ok");
+      const pages=Math.ceil(rows.length/20);
+      const options=block(panel,"row");
+      button(options,"上一页",()=>ranking(rows,page-1)).disabled=page===0;
+      node(options,"small","",(page+1)+" / "+pages);
+      button(options,"下一页",()=>ranking(rows,page+1)).disabled=page+1>=pages;
+      const mine=Math.floor(rows.indexOf(player)/20);
+      if(mine!==page)button(panel,"跳到我的位置",()=>ranking(rows,mine),"link aqua");
+      for(const r of rows.slice(page*20,page*20+20)){
+        const line=block(panel,"row rank-line"+(r.me?" ok":""));
+        node(line,"strong","",r.position+"　"+r.run.name+(r.me?"（你）":""));
+        node(line,"small","",R.metres(r.run.cm)+" · "+time(r.run.ticks));
+      }
+    }
     function rules(){
       open("怎么骑");
       const sections=[
-        ["从同一条线出发","起点都是 0 米，倒数结束后大家同时计时。你骑自己的车，对手按录制时的按键骑。各车可以穿过彼此。谁骑得远谁赢，距离相同则用时短的领先。"],
+        ["从同一条线出发","起点都是 0 米，倒数结束后大家同时计时。你独占中道，历史骑手自动分在上、下两道。同道可重叠，不会挡车。三道的每一处障碍都完全对齐。谁骑得远谁赢，距离相同则用时短的领先。"],
         ["先学会过第一个木箱","按住 → 或 D 加速。离木箱约 10 米时按住空格蓄力，前轮进入绿色标线时松开起跳。轻点是小跳，长按约半秒能蓄满。手机可同时按蹬车和蓄力。"],
         ["落得稳，才骑得快","地面按 ← 或 A 刹车。腾空后用 ← 抬头、→ 压头，调平再松手。空中再按一次空格可短暂兜风减速。低头太多会损速，平稳着陆有小加速。"],
         ["看清路面","跳过木箱、货箱、浮标和断桥。别跳进晾着的渔网。轮子着地经过绿色箭头会加速。越过对手的纪录旗仍可继续骑。"],
@@ -163,7 +196,7 @@
     function policy(){
       open("规则与数据");
       node(panel,"h3","","南风栈桥 · 第 01 期");
-      note(panel,"每场都用同一幅无限延伸的地图。你可以和最多三条历史轨迹同屏。离开窗口会暂停所有车辆。实时距离差按你的车与对手此刻的车轴位置计算。最终按最远距离和用时比较。");
+      note(panel,"所有人共用同一张无限地图、同一个起点。你在正中，上下两道可容纳多位历史对手。人多时画面合并密集的名字，完整排名保留每位骑手。离开窗口会暂停所有车辆。实时距离差按你的车与对手此刻的车轴位置计算。最终按最远距离和用时比较。");
       node(panel,"h3","","我的车和成绩存在哪里");
       note(panel,"车、昵称、发车阵容、最佳成绩和最近 6 局保存在当前浏览器。清除站点数据会清空这些内容。单局超过 30 分钟或 3 万次操作变化仍能继续骑，但无法保存和导出，请提前收车。");
       node(panel,"h3","","主动分享才会公开");
@@ -193,7 +226,7 @@
     }
     function showDetails(e) {
       open(e.display+" · "+R.metres(e.run.cm));
-      const info=block(panel,"rider-line");info.append(B.thumbnail(e.car,90));
+      const info=block(panel,"rider-line");info.append(B.thumbnail(e.car,78));
       const data=block(info,"flex");
       node(data,"h3","",e.car.label+(e.author?" · @"+e.author:""));
       node(data,"small","",names[e.source]+" · "+time(e.run.ticks)+" · "+E.fail[e.run.reason]);
@@ -216,11 +249,11 @@
       const tools=block(panel,"actions");
       button(tools,"仅下载我的轨迹",()=>saveFile([r]));
       const group=R.unique([r,...roster.map(e=>e.run)]);
-      if(group.length>1)button(tools,"下载 "+group.length+" 人比赛包",()=>saveFile(group),"primary");
+      if(group.length>1)button(tools,"下载 "+group.length+" 人比赛包",()=>{try{saveFile(group)}catch(e){note(panel,e.message,"warn")}},"primary");
       node(panel,"h3","","在 GitHub 公开参赛");
-      const refs=roster.filter(e=>e.cid && e.key!==player.key).slice(0,2).map(e=>[e.cid,e.key]);
+      const refs=player.refs||R.roots(roster);
       note(panel,"只发布你这一次的昵称、整车图案、按键、赛道与成绩。"+
-        (refs.length?"同时附上 "+refs.length+" 条已公开的对手评论编号。":"不会附带其他人的私下记录。")+
+        (refs.length?"同时附上 "+refs.length+" 条公开比赛引用，之后的骑手可载入整场历史阵容。":"不会附带其他人的私下记录。")+
         " 第一步生成赛帖内容，第二步在本期赛帖粘贴并发表评论。");
       const label=node(panel,"label"),check=node(label,"input");check.type="checkbox";
       node(label,"span","","我有权分享这辆车，同意在本游戏、回放及比赛包中展示和转发我的图案与记录。");
@@ -251,20 +284,23 @@
         const result=await R.board(page,B.verify);
         if(!validView(stateId))return;
         if(firstPage){publicList.length=0;publicCache.skipped=0}
-        publicCache.page=page;publicCache.more=result.more;publicCache.skipped+=result.skipped;
+        publicCache.warning=result.warning;publicCache.page=page;publicCache.more=result.more;publicCache.skipped+=result.skipped;
         for(const item of result.entries)if(!publicList.some(e=>e.cid===item.cid))publicList.push(materialize(item));
         listPanel("public");
       }catch(error){if(validView(stateId)){progress.className="warn";progress.textContent=error.message}}
     }
-    async function selectPublic(item,stateId,msg,download=false){
+    async function selectPublic(item,stateId,msg,download=false,merge=false){
       msg.className="ok";msg.textContent="正在核对公开对手…";
       try{
-        const {entries,skipped}=await R.lineup(item,B.verify);
+        const {entries,skipped}=await R.lineup(item,B.verify,{
+          progress:n=>msg.textContent="已核对 "+n+" 名车手，继续读取同场历史…",
+          cancelled:()=>!validView(stateId)
+        });
         if(!validView(stateId))return;
         const list=entries.map(materialize);
         if(download){saveFile(list.map(e=>e.run));msg.textContent="已下载 "+list.length+" 条轨迹。";return}
-        commitLineup(list);close();
-        toast("已选择 "+list.length+" 条公开轨迹，点击开始竞速。"+(skipped?"已跳过变更或失效的对手。":""));
+        commitLineup(merge?[...list,...state.entries]:list);close();
+        toast((entries.some(e=>e.offline)?"使用内置演示。":"")+"已选择 "+state.entries.length+" 名对手，点击开始竞速。"+(skipped?"已跳过变更或失效的对手。":""));
       }catch(error){if(validView(stateId)){msg.className="warn";msg.textContent=error.message}}
     }
     async function importText(str,stateId,msg){
@@ -278,22 +314,23 @@
           if(!publicList.some(e=>e.cid===item.cid))publicList.push(materialize(item));
           await selectPublic(item,stateId,msg);return
         }
-        const runs=raw.startsWith("{")?R.parse(raw,B.verify):[(await R.decode(raw,B.verify)).run];
+        const runs=raw.startsWith("{")?await R.parseAsync(raw,B.verify,(i,n)=>msg.textContent="核对回放 "+i+" / "+n):[(await R.decode(raw,B.verify)).run];
         if(!validView(stateId))return;
         const entries=runs.map(run=>entry(run,"file"));
         const merged=distinct([...entries,...imported]);
-        imported.splice(0,imported.length,...merged.slice(0,12));
+        imported.splice(0,imported.length);
+        for(const e of merged)imported.push(e);
         commitLineup(entries);close();
-        toast(entries.length>3?"已选前三条轨迹，可在「导入」里换人。":"已验算 "+entries.length+" 条轨迹，全员从 0 米出发。");
+        toast("已验算 "+entries.length+" 条轨迹，全员从 0 米出发。");
       }catch(error){if(validView(stateId)){msg.className="warn";msg.textContent=error.message}}
     }
     async function readFile(file,stateId,msg){
       if(!file)return;
-      if(file.size>R.maxBytes){msg.className="warn";msg.textContent="比赛包超过 2.5 MB。";return}
+      if(file.size>R.maxBytes){msg.className="warn";msg.textContent="比赛包超过 64 MiB。";return}
       try{await importText(await file.text(),stateId,msg)}
       catch{msg.className="warn";msg.textContent="读取失败，请重新选择文件。"}
     }
-    function listPanel(view,initial=null){
+    function listPanel(view,initial=null,page=0){
       const viewId=open("选择同场轨迹");
       const tabs=block(panel,"tabs");
       for(const [tab,caption] of [["demo","发车阵容"],["local","我的成绩"],["public","GitHub"],["file","导入"]]){
@@ -303,15 +340,16 @@
       const msg=note(panel,"","notice");
       let items;
       if(view==="demo"){
-        note(panel,"从 0 米一起出发，最多选 3 名对手。内置对手由示例按键录制，可随时换成朋友的成绩。");
+        note(panel,"你独占中道。其余骑手自动排入上下两道，同道可重叠。大家从 0 米同时发车，障碍完全一致。");
         items=distinct([...state.entries,...demos]);
       }else if(view==="public"){
-        note(panel,"按距离列出已读取、通过本机重演的公开评论。「整组参赛」会选中作者和其引用的两名公开对手。","hint");
+        note(panel,"按距离列出已读取、通过本机重演的公开评论。「整组参赛」载入作者和历次同场选手。「并入」还会保留当前阵容。","hint");
         const bar=block(panel,"actions");
         button(bar,"刷新",()=>loadPublic(viewId,msg,true));
         if(publicCache.more&&publicCache.page)button(bar,"读取下一页",()=>loadPublic(viewId,msg));
         link(bar,"本期赛帖 ↗",R.post);
-        node(panel,"p","hint",publicCache.page?"已读 "+publicCache.page+" 页 · "+publicList.length+" 条轨迹"+(publicCache.skipped?" · 跳过 "+publicCache.skipped+" 条无效记录":""):"");
+        if(publicCache.warning)note(panel,publicCache.warning+" 目前显示随游戏附带的两条官方演示。","warn");
+        else node(panel,"p","hint",publicCache.page?"已读 "+publicCache.page+" 页 · "+publicList.length+" 条轨迹"+(publicCache.skipped?" · 跳过 "+publicCache.skipped+" 条无效记录":""):"");
         items=publicList.slice().sort(compare);
         if(!publicCache.page&&!initial)loadPublic(viewId,msg,true);
         else if(!items.length&&!initial)note(panel,"目前还没有读到有效的公开记录。跑一局，点「分享成绩」就能参赛。","ok");
@@ -331,20 +369,27 @@
         note(panel,items.length?"本机保留最近 6 局和个人最佳。选中以前的自己，就能和自己的轨迹同场比赛。":"你还没有记录。跑完第一局，或在比赛中点「收车结算」。","hint");
       }
       if(typeof initial==="string")importText(initial,viewId,msg);
-      for(const e of items){
+      const activeSet=new Map(state.entries.map((e,i)=>[e.key,i]));
+      const pageSize=16,totalPages=Math.max(1,Math.ceil(items.length/pageSize));
+      page=Math.min(totalPages-1,Math.max(0,page));
+      if(totalPages>1){
+        const turn=block(panel,"row");
+        button(turn,"上一页",()=>listPanel(view,null,page-1)).disabled=page===0;
+        node(turn,"small","",(page+1)+" / "+totalPages+" · 共 "+items.length+" 条");
+        button(turn,"下一页",()=>listPanel(view,null,page+1)).disabled=page+1===totalPages;
+      }
+      for(const e of items.slice(page*pageSize,(page+1)*pageSize)){
         const row=block(panel,"choose-row");
         row.append(B.thumbnail(e.car,72));
         const main=block(row,"flex");
         node(main,"strong","",e.display+" · "+R.metres(e.run.cm));
         node(main,"small","",(e.author?"@"+e.author:names[e.source])+" · "+time(e.run.ticks)+" · "+E.fail[e.run.reason]);
         const actions=block(row,"actions");
-        const active=byKey(state.entries,e.key);
-        const toggle=button(actions,active?"✓ 已选":"选中",()=>{
-          if(!active&&state.entries.length>=3){
-            msg.textContent="最多同时选择 3 条轨迹。请先在「发车阵容」移出一名对手。";msg.className="warn";modal.scrollTop=0;return
-          }
+        const active=activeSet.has(e.key);
+        const toggle=button(actions,active?"✓ "+(activeSet.get(e.key)%2?"下道":"上道"):e.source==="public"?"并入":"选中",()=>{
+          if(!active&&e.source==="public"){selectPublic(e,viewId,msg,false,true);return}
           commitLineup(active?state.entries.filter(a=>a.key!==e.key):[...state.entries,e]);
-          const y=modal.scrollTop;listPanel(view);modal.scrollTop=y;
+          const y=modal.scrollTop;listPanel(view,null,page);modal.scrollTop=y;
         },active?"active":"");
         toggle.setAttribute("aria-pressed",String(!!active));
         if(e.source==="public"){
@@ -365,7 +410,7 @@
     }
     $("help").onclick=rules;$("rules").onclick=policy;
     $("rename").onclick=rename;
-    $("garage").onclick=$("mini-radar").onclick=()=>B.go("garage.html",state.car.bike.art);
+    $("garage").onclick=$("mini-radar").onclick=async()=>{await state.saving;B.go("garage.html",state.car.bike.art)};
     $("paint").onclick=paint;
     $("choose").onclick=()=>listPanel("demo");
     $("board").onclick=()=>listPanel("public");
@@ -392,7 +437,7 @@
     }
     window.addEventListener("hashchange",hash);
     refresh();
-    return {save,refresh,share,toast,best,hash,open:()=>modal.open,stored:()=>locallyStored};
+    return {save,refresh,share,toast,best,hash,loadHeat,ranking,open:()=>modal.open,stored:()=>locallyStored};
   }
   window.PelicanLobby={setup};
 })();

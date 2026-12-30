@@ -167,7 +167,7 @@
   // A race has one clock. No offset, head start, rescaling, drafting or rider collision.
   function race(profile,rivals=[]) {
     const player = start(profile);
-    const ghosts = rivals.map(record=>({record,s:start(record.bike),cursor:0,mask:0}));
+    const ghosts = rivals.map((record,i)=>({record,s:start(record.bike),lane:i%2?1:-1,cursor:0,mask:0}));
     const changes = [];
     function step(mask) {
       if (player.reason) return;

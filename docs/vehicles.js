@@ -27,6 +27,11 @@
     const builtin=typeof art!=="string";
     const ops=kit.parse(builtin?source(art):art);
     const result=kit.inspect(ops), sheet=kit.draw(result,1);
+    // Once inspected, the rig only needs bounding boxes. Avoid retaining pixel
+    // masks for every rider in a large public heat.
+    for(const box of [result.all,...Object.values(result.layers)]){
+      if(box){delete box.points;delete box.mask}
+    }
     const value={result,sheet,label:builtin?samples[art][0]:"我的鹈鹕",
       bike:{art:builtin?art:ops.clean,scores:sheet.scores,faults:result.faults}};
     if(cache.size>=8)cache.delete(cache.keys().next().value);

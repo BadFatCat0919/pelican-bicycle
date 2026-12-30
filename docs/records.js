@@ -6,14 +6,14 @@
   const web="https://github.com/"+repo, site="https://badfatcat0919.github.io/pelican-bicycle/";
   const api="https://api.github.com/repos/"+repo+"/issues";
   const post=web+"/issues/"+issue;
-  const maxBytes=2500000, maxPublic=640000, maxCode=61000;
+  const maxBytes=64*1024*1024, maxPublic=640000, maxCode=61000;
   const requireThat=(ok,msg="无法识别这份轨迹，请导入 .pelican 文件或完整的回放码。")=>{if(!ok)throw Error(msg)};
   const utf8=new TextEncoder();
   const text=b=>new TextDecoder("utf-8",{fatal:true}).decode(b);
   const metres=cm=>(cm/100).toFixed(2)+" m";
   function id(r){
     // A non-secret fingerprint for deduplication, not a digital signature.
-    const str=JSON.stringify([r.course,r.name,r.bike.art,r.bike.scores,r.ticks,r.cm,r.reason,r.keys]);
+    const str=JSON.stringify([r.course,r.name,r.bike.art,r.bike.scores,r.ticks,r.cm,r.reason,r.keys])+(r.uid||"");
     let h=2166136261;
     for(let i=0;i<str.length;i++)h=Math.imul(h^str.charCodeAt(i),16777619);
     return (h>>>0).toString(16).padStart(8,"0");
@@ -23,23 +23,77 @@
     E.verify(record);
     const {version,course,seed,name,ticks,cm,reason,keys,map}=record;
     const bike=inspect(record.bike);
-    return {version,course,seed,name,bike,ticks,cm,reason,keys,map};
+    if(record.uid!==undefined)requireThat(typeof record.uid==="string"&&/^[a-f0-9]{24}$/.test(record.uid));
+    return {version,course,seed,name,bike,ticks,cm,reason,keys,map,...(record.uid?{uid:record.uid}:{})};
   }
   function unique(runs) {
     const seen=new Set();
-    return runs.filter(r=>{const key=id(r);if(seen.has(key))return false;seen.add(key);return true});
+    return runs.filter(r=>{const key=r.uid||id(r);if(seen.has(key))return false;seen.add(key);return true});
   }
+  // Local race packs are flat. Share the course and identical bike payloads once.
   function file(runs) {
-    const output=JSON.stringify({format:"pelican-race/1",runs:unique(runs).slice(0,4)});
-    requireThat(utf8.encode(output).length<=maxBytes,"比赛包超过容量，请减少同场对手。");
+    const group=unique(runs);
+    requireThat(group.length,"没有可导出的轨迹。");
+    const bikes=[],catalog=new Map(),rows=[];
+    let map=[],size=0;
+    for(const r of group){
+      const {name,bike,ticks,cm,reason,keys}=r;
+      const desc=JSON.stringify(bike);
+      if(!catalog.has(desc)){
+        catalog.set(desc,bikes.length);bikes.push(bike);
+        size+=utf8.encode(desc).length;
+      }
+      if(r.map.length>map.length)map=r.map;
+      const row={name,bike:catalog.get(desc),ticks,cm,reason,keys};
+      if(r.uid)row.uid=r.uid;
+      size+=utf8.encode(JSON.stringify(row)).length;
+      requireThat(size<maxBytes,"比赛包过大，请选择仅下载本人的轨迹。");
+      rows.push(row);
+    }
+    const output=JSON.stringify({format:"pelican-race/2",version:E.RULES,course:E.COURSE,seed:E.SEED,map,bikes,runs:rows});
+    requireThat(utf8.encode(output).length<=maxBytes,"比赛包超过 64 MiB。");
     return output;
   }
-  function parse(raw,inspect) {
-    requireThat(typeof raw==="string" && raw.length<=maxBytes && utf8.encode(raw).length<=maxBytes,"比赛包超过 2.5 MB。");
+  function unpackFile(raw){
+    requireThat(typeof raw==="string" && raw.length<=maxBytes && utf8.encode(raw).length<=maxBytes,"比赛包超过 64 MiB。");
     let v;
     try{v=JSON.parse(raw)}catch{throw Error("文件不完整，请重新下载 .pelican 文件。")}
-    requireThat(v?.format==="pelican-race/1" && Array.isArray(v.runs) && v.runs.length>=1 && v.runs.length<=4);
-    return unique(v.runs.map(r=>validate(r,inspect)));
+    requireThat(Array.isArray(v?.runs) && v.runs.length>0);
+    if(v.format==="pelican-race/1")return {rows:v.runs,expand:r=>r};
+    const {version,course,seed,map,bikes}=v;
+    requireThat(v.format==="pelican-race/2"&&Array.isArray(map)&&map.length<2500&&Array.isArray(bikes));
+    requireThat(version===E.RULES&&course===E.COURSE&&seed===E.SEED,"比赛包的赛道与本期不一致。");
+    let longest=0;
+    for(const r of v.runs){
+      requireThat(r && Number.isSafeInteger(r.cm)&&r.cm>=0&&r.cm<=E.maxTicks*12);
+      longest=Math.max(r.cm,longest);
+    }
+    const road=E.mapTo(longest);
+    requireThat(road.length===map.length && road.every((o,i)=>Array.isArray(map[i])&&map[i].length===4&&
+      o.every((f,j)=>f===map[i][j])),"比赛包内的地图与本期统一赛道不符。");
+    const expand=r=>{
+      requireThat(Number.isSafeInteger(r.bike)&&r.bike>=0&&r.bike<bikes.length);
+      let n=0;while(n<map.length && map[n][0]<=r.cm+3600)n++;
+      return {...r,version,course,seed,bike:bikes[r.bike],map:map.slice(0,n)};
+    };
+    return {rows:v.runs,expand};
+  }
+  function parse(raw,inspect) {
+    const {rows,expand}=unpackFile(raw);
+    return unique(rows.map(row=>validate(expand(row),inspect)));
+  }
+  const yieldToUI=()=>new Promise(resolve=>setTimeout(resolve,0));
+  async function parseAsync(raw,inspect,progress=()=>{}){
+    const {rows,expand}=unpackFile(raw),result=[];
+    let t=performance.now();
+    for(const row of rows){
+      result.push(validate(expand(row),inspect));
+      if(performance.now()-t>18){
+        progress(result.length,rows.length);
+        await yieldToUI();t=performance.now();
+      }
+    }
+    return unique(result);
   }
   async function readLimited(stream,max) {
     const reader=stream.getReader(),chunks=[];let size=0;
@@ -58,11 +112,11 @@
   }
   const commentId=n=>Number.isSafeInteger(n)&&n>0;
   function refs(list) {
-    requireThat(Array.isArray(list) && list.length<=2 && list.every(v=>Array.isArray(v)&&v.length===2&&
+    requireThat(Array.isArray(list) && list.every(v=>Array.isArray(v)&&v.length===2&&
       commentId(v[0])&&typeof v[1]==="string"&&/^[a-f0-9]{8}$/.test(v[1])));
     return list;
   }
-  // A public post contains exactly one own run plus optional pointers to two PUBLIC comments.
+  // A public post contains exactly one own run plus pointers to PUBLIC roots.
   async function code(run,publicRefs=[]) {
     let bytes=utf8.encode(JSON.stringify([run,refs(publicRefs)]));
     requireThat(bytes.length<=maxPublic,"这局较长，请下载比赛包直接分享。");
@@ -102,7 +156,7 @@
       "我同意在本游戏、回放与比赛包中展示和转发这次提交的整车图案与记录。","",
       "<details><summary>回放码 · 可复制到游戏中导入</summary>","","~~~text",encoded,"~~~","","</details>"].join("\n");
   }
-  async function request(suffix,limit){
+  async function request(suffix,limit,headers){
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),12000);
     try{
@@ -111,7 +165,7 @@
       if(res.status===403||res.status===429)throw Error("GitHub 暂时限制了匿名读取，稍后刷新或粘贴回放码。");
       if(res.status===404)throw Error("没有找到这条公开记录，可能已被删除。");
       requireThat(res.ok && res.body,"暂时无法读取赛帖。请粘贴回放码，或导入比赛包。");
-      return JSON.parse(text(await readLimited(res.body,limit)));
+      headers?.(res);return JSON.parse(text(await readLimited(res.body,limit)));
     }catch(e){
       if(/[\u4e00-\u9fa5]/.test(e.message))throw e;
       throw Error("未能连接 GitHub。仍可本地骑行、导入文件或粘贴回放码。");
@@ -123,40 +177,134 @@
     return {cid:c.id,author:c.user.login,body:c.body};
   }
   const cache=new Map();
+  const unavailable=e=>/限制了匿名|未能连接|暂时无法读取/.test(e.message);
+  // The two project-owned recordings also ship offline. No player post is embedded.
+  function examples(inspect){
+    if(!root.PelicanDemos)return [];
+    const ids=[8212681910,8212684967];
+    return root.PelicanDemos.map((r,i)=>({
+      cid:ids[i],author:"BadFatCat0919",run:validate(r,inspect),source:"public",offline:true,
+      refs:i===1?[[ids[0],id(root.PelicanDemos[0])]]:[]
+    }));
+  }
   async function lookup(n,inspect) {
     requireThat(commentId(n));
     if(cache.has(n))return cache.get(n);
-    const info=metadata(await request("/comments/"+n,150000));
-    requireThat(info.cid===n);
-    return unpack(info,inspect);
+    try{
+      const info=rawComments.get(n)||metadata(await request("/comments/"+n,150000));
+      requireThat(info.cid===n);
+      return unpack(info,inspect);
+    }catch(e){
+      if(unavailable(e)){
+        const demo=examples(inspect).find(item=>item.cid===n);
+        if(demo){cache.set(n,demo);return demo}
+      }
+      throw e;
+    }
   }
   async function unpack(info,inspect) {
     const {run,refs}=await decode(info.body,inspect);
     const entry={run,refs,cid:info.cid,author:info.author,source:"public"};
-    if(cache.size>=60)cache.delete(cache.keys().next().value);
+    if(cache.size>=250)cache.delete(cache.keys().next().value);
     cache.set(entry.cid,entry);return entry;
   }
   // Load one page per explicit request. Display no unverified scores or global rank.
   async function board(page,inspect) {
     requireThat(Number.isSafeInteger(page)&&page>0&&page<=99999);
-    const comments=await request("/"+issue+"/comments?per_page=15&page="+page,2000000);
+    if(page===1){rawComments.clear();ranges.clear();cache.clear()}
+    let comments;
+    try{comments=await request("/"+issue+"/comments?per_page=15&page="+page,2000000)}
+    catch(e){
+      if(page===1 && unavailable(e) && root.PelicanDemos){
+        const entries=examples(inspect);
+        for(const row of entries)cache.set(row.cid,row);
+        return {entries,skipped:0,more:false,warning:e.message};
+      }
+      throw e;
+    }
     requireThat(Array.isArray(comments)&&comments.length<=15);
     const entries=[];let skipped=0;
     for(const c of comments){
       if(typeof c?.body!=="string"||!pattern.test(c.body))continue;
-      try{entries.push(await unpack(metadata(c),inspect))}catch{skipped++}
+      try{const info=metadata(c);rawComments.set(info.cid,info);entries.push(await unpack(info,inspect))}catch{skipped++}
       await new Promise(resolve=>setTimeout(resolve,0));
     }
     return {entries,skipped,more:comments.length===15};
   }
-  async function lineup(entry,inspect) {
-    const entries=[entry];let skipped=0;
-    for(const [n,key] of entry.refs||[]){
-      try{
-        const other=await lookup(n,inspect);
-        if(id(other.run)!==key)throw Error("记录已变更");
-        if(!entries.some(e=>id(e.run)===key))entries.push(other);
-      }catch{skipped++}
+  // Only the newest public roots need to travel with a new run. Following a long
+  // line of riders costs one comment reference per submission, not a nested archive.
+  function roots(entries){
+    const publicRows=entries.filter(e=>commentId(e.cid));
+    const covered=new Map();
+    for(const e of publicRows)for(const [n,key] of e.refs||[]){
+      if(n<e.cid)covered.set(n,key);
+    }
+    const output=new Map();
+    for(const e of publicRows){
+      const key=id(e.run);
+      if(covered.get(e.cid)!==key)output.set(e.cid,key);
+    }
+    return [...output];
+  }
+  // Fetch older comments by page for long heats instead of spending one API call
+  // per rider. A lone remote link uses the single-comment endpoint first.
+  const rawComments=new Map(),ranges=new Map();
+  async function pageOfComments(page){
+    let last=0;
+    const rows=await request("/"+issue+"/comments?per_page=100&page="+page,8500000,res=>{
+      const links=res.headers.get("Link")||"";
+      const link=links.split(",").find(v=>v.includes('rel="last"'));
+      last=Number(link?.match(/[?&]page=(\d+)/)?.[1])||0;
+    });
+    requireThat(Array.isArray(rows)&&rows.length<=100);
+    for(const row of rows){
+      try{const info=metadata(row);rawComments.set(info.cid,info)}catch{}
+    }
+    const range={first:rows[0]?.id||Infinity,last:rows.at(-1)?.id||0,
+      final:last||(rows.length<100?page:0)};
+    ranges.set(page,range);return range;
+  }
+  async function lookupBatch(n,inspect){
+    if(cache.has(n)||rawComments.has(n))return lookup(n,inspect);
+    for(const bounds of ranges.values())if(n>=bounds.first && n<=bounds.last)return lookup(n,inspect);
+    let lo=1,hi=0;
+    const head=ranges.get(1)||await pageOfComments(1);
+    if(head.final)hi=head.final;
+    if(n>head.last)lo=2;
+    while(!rawComments.has(n)&&(!hi||lo<=hi)){
+      const page=hi ? Math.floor((lo+hi)/2) : lo;
+      const range=ranges.get(page)||await pageOfComments(page);
+      if(n<range.first)hi=page-1;
+      else if(n>range.last){lo=page+1;if(range.final)hi=range.final}
+      else break;
+      if(page===1&&n<range.first)break;
+      if(!range.last||!hi&&lo===1)break;
+    }
+    return lookup(n,inspect);
+  }
+  async function lineup(entry,inspect,options={}) {
+    const entries=[entry],loaded=new Map([[entry.cid,id(entry.run)]]);
+    let skipped=0,misses=0,frame=performance.now();
+    for(let cursor=0;cursor<entries.length;cursor++){
+      const row=entries[cursor];
+      for(const [n,key] of row.refs||[]){
+        if(options.cancelled?.())throw Error("已停止加载比赛。");
+        if(n>=row.cid){skipped++;continue}
+        if(loaded.has(n)){if(loaded.get(n)!==key)skipped++;continue}
+        try{
+          const batch=!cache.has(n)&&!rawComments.has(n)&&++misses>2;
+          const other=await (options.resolve||(batch?lookupBatch:lookup))(n,inspect);
+          if(other.cid!==n||id(other.run)!==key){skipped++;continue}
+          entries.push(other);loaded.set(n,key);
+        }catch(err){
+          // Never call a rate-limited or interrupted load complete.
+          if(unavailable(err))throw err;
+          skipped++;
+        }
+        if(performance.now()-frame>20){
+          options.progress?.(entries.length);await yieldToUI();frame=performance.now();
+        }
+      }
     }
     return {entries,skipped};
   }
@@ -165,7 +313,7 @@
     const s=raw.startsWith(prefix)?raw.slice(prefix.length):raw.startsWith(link)?raw.slice(link.length):"";
     return /^\d+$/.test(s)&&commentId(Number(s))?Number(s):null;
   }
-  const service={repo,web,site,issue,post,maxBytes,metres,safeName,id,validate,unique,file,parse,code,
+  const service={repo,web,site,issue,post,maxBytes,metres,safeName,id,validate,unique,file,parse,parseAsync,roots,code,
     decode,markdown,lookup,board,lineup,fromURL};
   if(typeof module!=="undefined"&&module.exports)module.exports=service;
   else root.PelicanRecords=Object.freeze(service);

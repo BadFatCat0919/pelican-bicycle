@@ -4,7 +4,7 @@
   const $=id=>document.getElementById(id), scene=window.PelicanScene.create($("scene"));
   const state={phase:"ready",visible:true,guide:B.store.get("guide",true),impact:0};
   let lobby,remaining=0,beforePause="",saved=null,accumulator=0,flashUntil=0,lastTime=0,lastDraw=0;
-  let beepTick=-1,lastEvent=null,nowBest=0,hudTick=-1;
+  let flags=[],nextFlag=0,lastPass=-150,beepTick=-1,lastEvent=null,nowBest=0,hudTick=-1;
   const controls=new Map(), keymap={ArrowRight:1,KeyD:1,ArrowLeft:2,KeyA:2,Space:4};
   const mask=()=>{let bits=0;for(const v of controls.values())bits|=v;return bits};
   const reduce=matchMedia("(prefers-reduced-motion: reduce)");
@@ -58,16 +58,17 @@
     state.session=E.race(state.car.bike,state.entries.map(e=>e.run));
     accumulator=0;remaining=0;beepTick=-1;state.impact=0;flashUntil=0;
     lastTime=performance.now();lastEvent=null;saved=null;nowBest=0;hudTick=-1;
-    for(const e of state.entries)e.passed=false;
+    flags=state.entries.slice().sort((a,b)=>a.run.cm-b.run.cm);
+    nextFlag=0;lastPass=-150;
     $("splits").replaceChildren();
-    state.entries.forEach((_,i)=>{
+    state.entries.slice(0,3).forEach((_,i)=>{
       const span=document.createElement("span");span.style.background=PelicanScene.palette[i];$("splits").append(span);
     });
     updatePhase("ready");
     scene.draw(state,lastTime);
   }
   function start(quick=false){
-    if(lobby.open())return;
+    if(lobby.open()||state.loading)return;
     audioOn();
     const held=new Map(controls);
     reset();
@@ -76,7 +77,7 @@
     updatePhase("count");
     $("count").textContent=quick?"1":"3";
     $("race-tip").textContent="按住 → 或 D 蹬车，倒数结束后同时计时";
-    $("race-detail").textContent="你和 "+state.entries.length+" 名历史对手都从 0 米出发。手机可同时按住蹬车和蓄力。";
+    $("race-detail").textContent="你和 "+state.entries.length+" 名对手从 0 米同时出发。中道只有你，历史车手分在上下两道。";
     const top=lobby.best();nowBest=top?top.run.cm:0;
     if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
     const box=$("cabinet").getBoundingClientRect();
@@ -95,6 +96,7 @@
     const p=state.session.player;
     if(!p.t){reset();return}
     const run=E.finish(state.session,state.car.bike,state.name);
+    run.uid=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("");
     const rows=[{run,me:true},...state.entries].sort((a,b)=>b.run.cm-a.run.cm||a.run.ticks-b.run.ticks);
     const order=rows.findIndex(e=>e.run.cm===run.cm&&e.run.ticks===run.ticks)+1;
     const tips={
@@ -112,12 +114,17 @@
     $("ranking").replaceChildren();
     let pos=1;
     rows.forEach((r,i)=>{
-      if(i && (rows[i-1].run.cm!==r.run.cm || rows[i-1].run.ticks!==r.run.ticks))pos=i+1;
+      if(i&&(rows[i-1].run.cm!==r.run.cm||rows[i-1].run.ticks!==r.run.ticks))pos=i+1;
+      r.position=pos;
+    });
+    const bestRows=rows.length>4?[...rows.slice(0,3),rows.find(r=>r.me)]:rows;
+    for(const r of new Set(bestRows)){
       const line=document.createElement("div");line.className="row"+(r.me?" you":"");
-      const name=document.createElement("span");name.textContent=pos+"　"+r.run.name+(r.me?"（你）":"");
+      const name=document.createElement("span");name.textContent=r.position+"　"+r.run.name+(r.me?"（你）":"");
       const score=document.createElement("span");score.textContent=R.metres(r.run.cm)+" · "+(r.run.ticks/E.HZ).toFixed(2)+" s";
       line.append(name,score);$("ranking").append(line);
-    });
+    }
+    $("all-ranks").hidden=rows.length<=4;$("all-ranks").onclick=()=>lobby.ranking(rows);
     let status="";
     saved=null;
     try{
@@ -145,9 +152,13 @@
       lastEvent=p.event;
       if(lastEvent)fx(lastEvent.id);
     }
-    for(const e of state.entries){
-      if(!e.passed && E.distance(p)>e.run.cm){
-        e.passed=true;cheer("超越 "+e.run.name+" 的纪录！",p.t);
+    const cm=E.distance(p);
+    if(nextFlag<flags.length&&cm>flags[nextFlag].run.cm){
+      const e=flags[nextFlag];
+      while(nextFlag<flags.length&&cm>flags[nextFlag].run.cm)nextFlag++;
+      if(p.t-lastPass>=140||nextFlag===flags.length){
+        cheer(flags.length>3?"已超越 "+nextFlag+" / "+flags.length+" 人的纪录！":"超越 "+e.run.name+" 的纪录！",p.t);
+        lastPass=p.t;
       }
     }
     if(nowBest && E.distance(p)>nowBest){
@@ -165,10 +176,15 @@
     set("distance",(Math.floor(cm/10)/10).toFixed(1));set("speed",String(Math.round(p.v/E.V*3.6)));
     const seconds=p.t/E.HZ,centis=Math.floor(seconds*100);
     set("timer",Math.floor(centis/6000)+":"+String(Math.floor(centis/100)%60).padStart(2,"0")+"."+String(centis%100).padStart(2,"0"));
-    for(let i=0;i<ghosts.length;i++){
+    if(ghosts.length>2){
+      let rank=1;
+      for(const g of ghosts)if(g.s.x>p.x)rank++;
+      const parts=["上道 "+Math.ceil(ghosts.length/2)+" 人","下道 "+Math.floor(ghosts.length/2)+" 人","当前 "+rank+" / "+(ghosts.length+1)];
+      parts.forEach((str,i)=>{const el=$("splits").children[i];if(el.textContent!==str)el.textContent=str});
+    }else for(let i=0;i<ghosts.length;i++){
       const g=ghosts[i],d=(cm-E.distance(g.s))/100;
       const delta=(d>0?"+":"")+d.toFixed(1)+"m";
-      const label=Array.from(g.record.name).slice(0,6).join("")+" "+(g.s.reason?R.metres(g.record.cm):delta);
+      const label=(i?"下 ":"上 ")+Array.from(g.record.name).slice(0,6).join("")+" "+(g.s.reason?R.metres(g.record.cm):delta);
       const span=$("splits").children[i];if(span.textContent!==label)span.textContent=label;
     }
     const o=p.obstacle,d=(o.x-p.x)/E.M,speed=p.v/E.V;
@@ -283,5 +299,5 @@
     if(e.persisted&&state.phase==="ready"){state.car=B.load();reset();lobby.refresh()}
   });
   lobby=window.PelicanLobby.setup({state,reset,pause});
-  audioButton();reset();lobby.hash();requestAnimationFrame(frame);
+  audioButton();reset();lobby.loadHeat();requestAnimationFrame(frame);
 })();

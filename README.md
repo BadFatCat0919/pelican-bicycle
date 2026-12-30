@@ -6,7 +6,9 @@
 
 [![南风栈桥，戴蓝帽的鹈鹕骑着红色公路车](preview.jpg)](https://badfatcat0919.github.io/pelican-bicycle/)
 
-## 第一局就能和两辆车比
+## 三条车道，一条起跑线
+
+你独占中道。历史骑手自动排到上下两道，一道可以容纳很多辆车。所有人都有相同的起点、障碍和计时。开局有两名演示对手，也可直接载入[公开三人赛](https://badfatcat0919.github.io/pelican-bicycle/#race=8212684967)。
 
 点「开始竞速」，倒数时按住 **→**。看到木箱，提前按住 **空格**，在绿色标线中间松开。手机可以同时按蹬车和蓄力。
 
@@ -41,10 +43,12 @@
 
 - **私下比赛**　结算后点「分享成绩」，可以只下载自己的轨迹，或下载包含同场对手的 `.pelican` 比赛包。朋友拖进首页即可。转发前请确认对手允许分享。
 - **公开参赛**　在分享窗口确认作品可以公开，复制生成的赛帖内容，粘贴到[第 01 期赛帖](https://github.com/BadFatCat0919/pelican-bicycle/issues/1)并发表评论。游戏不会代发评论。
-- **选人开赛**　打开[GitHub 赛场](https://badfatcat0919.github.io/pelican-bicycle/#board)点「整组参赛」，或在「导入轨迹」中粘贴评论链接或回放码。每场最多选 3 位历史对手。公开回放只携带自己的数据及最多 2 条公开对手引用。
+- **选人开赛**　打开[GitHub 赛场](https://badfatcat0919.github.io/pelican-bicycle/#board)点「整组参赛」，或在「导入轨迹」中粘贴评论链接或回放码。游戏会逐层读回这场比赛的历史骑手，重复引用同一条评论只取一次。使用「并入」还可以合并两组对手。
 - **和自己较量**　在「我的成绩」选择曾经的自己。最佳和最近 6 局保存在本机。也可点对手借骑同一辆车。
 
-例如甲公开了一局，乙选中甲的公开轨迹骑完后再发帖。丙从乙的评论选择整组，甲、乙、丙就会在同一条起跑线上同时出发。
+例如甲公开了一局，乙载入甲，骑完再发帖。丙从乙的评论进入时，就会和甲、乙一起出发。丁再打开丙的记录，就有四个人。这个过程可以继续，之前亲自骑的玩家都会出现在新玩家的上下两道。每次开赛仍然从 0 米开始。
+
+比赛人数没有写死的上限。车群密集时会合并邻近的名字和图案，所有骑手独立重演、计算名次，结算可翻页查看。实际规模取决于设备、浏览器存储、GitHub 访问频率以及此前的评论是否仍可用。
 
 ## 本地运行与开发
 
@@ -62,10 +66,10 @@ node tools/riders.cjs --check
 
 - [车检与回放协议](PROTOCOL.md) · [竞速引擎](docs/engine.js) · [车检代码](docs/inspection.js) · [轨迹读写](docs/records.js)
 - GitHub Pages 直接发布 `main` 分支的 `/docs` 目录。Fork 后如要开自己的比赛，请同时更换 `docs/records.js` 的仓库、站点、期次赛帖，以及页面中的链接。
-- 轨迹重演能发现输入、障碍与成绩不一致，无法判定是否真人操作。匿名读取公开评论可能受网络或访问频率限制，本地比赛包仍可使用。单局骑行不限时，可保存及分享的记录限 30 分钟且不超过 3 万次按键变化。
+- 轨迹重演能发现输入、障碍与成绩不一致，无法判定是否真人操作。匿名读取公开评论可能受网络或访问频率限制，受限时可玩内置演示，也可导入本地比赛包。单局骑行不限时，可保存及分享的记录限 30 分钟且不超过 3 万次按键变化。
 
 ## 开源与作品
 
 项目代码及随仓库提供的原创样车采用 [MIT 许可](LICENSE)。玩家作品权利归原作者所有，投稿不会自动纳入项目的 MIT 许可。只分享有权公开和转发的作品。无需提供 GitHub Token、密码或模型密钥。
 
-**English** · Draw a pelican and its entire bicycle as a layered SVG, then ride it yourself. Race up to three recorded riders on the same endless course. Everyone starts at zero, on the same clock. Keep riding past their markers. [Play](https://badfatcat0919.github.io/pelican-bicycle/) or [see the replay format](PROTOCOL.md).
+**English** · Draw a pelican and its entire bicycle as a layered SVG, then ride it yourself. Ride the middle lane. Recorded riders share the two outer lanes. The entire field starts at zero on the same endless course and clock. Keep riding past their markers. [Play](https://badfatcat0919.github.io/pelican-bicycle/) or [see the replay format](PROTOCOL.md).

@@ -44,7 +44,7 @@ test("a third rider can load both public ghosts, but a changed post is skipped",
   assert.equal(result.skipped,0);
   assert.deepEqual(result.entries.map(e=>e.run),[second,first]);
   const changed=await R.lineup(board.entries[2],checked);
-  assert.deepEqual(changed.entries.map(e=>e.run),[myself,second]);assert.equal(changed.skipped,1);
+  assert.deepEqual(changed.entries.map(e=>e.run),[myself,second,first]);assert.equal(changed.skipped,1);
 });
 test("the receiver refuses a multi-megabyte expansion before parsing",async()=>{
   const raw=new Uint8Array(4000000);

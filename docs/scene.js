@@ -186,7 +186,7 @@
     function dock(x1,x2,lobby){
       if(x2<=x1)return;
       c.save();c.beginPath();c.rect(x1,back-5,x2-x1,H-back+5);c.clip();
-      const face=deck+21,depth=face-back;
+      const face=deck+21+(lobby?0:laneGap),depth=face-back;
       rect(x1,back,x2-x1,depth,"#f3be73");
       const step=lobby?82:60;
       for(let i=-2;i<=W/step+3;i++){
@@ -204,9 +204,13 @@
       }
       rect(x1,back-3,x2-x1,4,ink);rect(x1,back+1,x2-x1,5,"#ffeab3");
       if(!lobby){
-        for(let i=0;i<3;i++){
-          const y=deck-26-i*52;
-          c.setLineDash([22,14]);c.lineDashOffset=cam%36;line(x1,y,x2,y,"#fff4c272",2);c.setLineDash([]);
+        const y1=deck-laneGap+22,y2=deck+22;
+        rect(x1,back+6,x2-x1,y1-back-6,"#165d7440");
+        rect(x1,y1,x2-x1,laneGap,"#ffecc43b");
+        rect(x1,y2,x2-x1,face-y2,"#4b487640");
+        for(const y of [y1,y2]){
+          line(x1,y,x2,y,"#75453140",6);
+          c.setLineDash([25,12]);c.lineDashOffset=cam%37;line(x1,y,x2,y,"#fffbe6",3);c.setLineDash([]);
         }
       }
       rect(x1,face,x2-x1,H-face,"#98583f");rect(x1,face,x2-x1,5,ink);
@@ -249,8 +253,8 @@
         dock(x,left,lobby);x=right;
         for(const u of [left,right]){
           rect(u-3,back,6,H-back,ink);
-          rect(u-4,back,8,deck-back+21,"#fb753c");
-          for(let i=0;i<deck-back+12;i+=19)rect(u-4,back+i,8,10,cream);
+          rect(u-4,back,8,deck-back+laneGap+21,"#fb753c");
+          for(let i=0;i<deck-back+laneGap+12;i+=19)rect(u-4,back+i,8,10,cream);
         }
         for(const [u,v] of [[left-31,left-11],[right+11,right+31]]){
           for(let i=0;i<5;i++)line(u+i*21,deck+21,v+i*21,deck+35,"#fff2cd55",2);
@@ -264,8 +268,8 @@
       c.restore()
     }
     function startLine(x,lobby){
-      const h=lobby?173:140;
-      checkered(x-12,back+2,24,deck+18-back,12);
+      const h=lobby?173:113;
+      checkered(x-12,back+2,24,deck+18-back+(lobby?0:laneGap),12);
       group(x,back,1,()=>{
         box(-7,-h-17,14,h+15,4,cream,ink,3);
         for(let j=0;j<h-14;j+=32)rect(-5,-h+j,10,16,red);
@@ -275,7 +279,7 @@
           box(0,0,width,height,4,cream,ink,4);checkered(1,1,width-2,height-2,lobby?9.35:13.5);
         });
         if(!lobby){
-          box(10,-76,60,30,5,ink);text("0 m",40,-60,17,cream);
+          box(10,-51,60,26,5,ink);text("0 m",40,-39,16,cream);
         }
       });
     }
@@ -296,15 +300,15 @@
       if(o.kind==="boost"){
         for(let i=0;i<3;i++){
           const at=x+w*(.1+i*.28);
-          for(let j=0;j<3;j++)group(at,deck-j*44,px/51,()=>{
+          group(at,deck,px/51,()=>{
             path("M0 -15H12L28 0L12 15H0L16 0Z","#05ae8d",ink,2);
           });
         }
         return
       }
       if(o.kind==="net"){
-        const y=deck-px*1.97;
-        line(x,back-4,x,y-53,ink,6);line(x+w,back-4,x+w,y-53,ink,6);
+        const y=deck-px*1.83;
+        line(x,deck,x,y-53,ink,5);line(x+w,deck,x+w,y-53,ink,5);
         box(x,y-46,w,48,4,"#328a93bc",ink,3);
         for(let i=0;i<w-12;i+=13){
           line(x+i,y-43,x+i+10,y-1,"#fff8dbaf",2);line(x+i+10,y-43,x+i,y-1,"#fff8dbaf",2);
@@ -326,7 +330,7 @@
         crate(x+2,deck-h*.5,w-4,h*.5);
       }else crate(x,deck,w,h);
     }
-    function rider(car,s,x,y,width,alpha,lobby=false){
+    function rider(car,s,x,y,width,alpha,lobby=false,ghost=false){
       if(!rigCache.has(car))rigCache.set(car,B.layers(car,1.3));
       const layers=rigCache.get(car),result=car.result,f=s.bike.fault;
       const a=result.layers["rear-wheel"],b=result.layers["front-wheel"];
@@ -336,7 +340,7 @@
       const factor=width/Math.max(325,result.all.w*2);
       const angle=s.x/E.M*1.428,step=Math.sin(angle*2),braking=s.brake/24;
       const tilt=s.pitch*Math.PI/180000+(f.has("wing")&&s.loose?step*.09:0);
-      const lift=s.z/E.M*px+(f.has("wheel")?Math.abs(step)*7*factor:0);
+      const lift=(ghost?ghostLift(s):s.z/E.M*px)+(f.has("wheel")?Math.abs(step)*7*factor:0);
       const bounce=lobby?Math.sin(now*2.3)*2:0;
       const charge=s.charge/s.bike.full;
       c.save();c.globalAlpha=alpha;
@@ -411,12 +415,87 @@
         group(W*.96,deck,.79,()=>{crate(-21,0,72,58);crate(-70,4,52,41)});
       }
     }
+    // Three fixed lanes. An occupied lane can hold any number of recordings.
+    // All physics positions stay on the same world X axis, including the start line.
+    const laneGap=112;
+    // Keep lower-lane jumps out of the player's line of sight. Scale only
+    // the perspective height, never longitudinal distance, collision or timing.
+    const ghostLift=s=>Math.min(27,s.z/E.M*px*.59);
+    const stamps=new WeakMap();
+    function packRider(e,s,x,y,size,alpha){
+      const car=e.car;
+      if(!stamps.has(car))stamps.set(car,B.thumbnail(car,86));
+      const image=stamps.get(car),result=car.result,a=result.layers["rear-wheel"],b=result.layers["front-wheel"];
+      const mid=a&&b?(a.x+b.x):240,bottom=(a&&b?Math.max(a.b,b.b):result.all.b)*2;
+      const k=size/Math.max(325,result.all.w*2);
+      c.save();c.globalAlpha=alpha;c.translate(x,y-ghostLift(s));c.rotate(s.pitch*Math.PI/180000);
+      c.drawImage(image,-mid*k,-bottom*k,480*k,360*k);c.restore();
+    }
+    function showField(state,screen,size){
+      const {session,entries,phase}=state, p=session.player;
+      const dense=entries.length>12;
+      const packed=entries.length>100;
+      const groups=new Map(), off=[0,0,0,0], marks=new Set();
+      for(let i=0;i<session.ghosts.length;i++){
+        const g=session.ghosts[i],x=screen(g.s.x),at=screen(g.record.cm*E.CM);
+        const lane=g.lane,col=palette[i%2];
+        if(at>=0&&at<W-6&&phase!=="count"){
+          const cell=Math.floor(at/92);
+          if(!marks.has(cell)){
+            marks.add(cell);flag(at,back,col,(g.record.cm/100).toFixed(1),.76);
+          }
+        }
+        if(g.s.reason&&p.t-g.s.t>34)continue;
+        if(x< -size*.38||x>W+size*.38){off[(lane===1?2:0)+(x>W?1:0)]++;continue}
+        const key=lane+"/"+Math.floor(x/(dense?70:96));
+        if(!groups.has(key))groups.set(key,{members:[],count:0,lane});
+        const group=groups.get(key);
+        // When a crowd overlaps, composite a few full drawings and a count.
+        // Other riders are still simulated and ranked individually.
+        if(!packed||group.members.length<5)group.members.push({i,g,x});
+        group.count++;
+      }
+      const labels=[];
+      for(const {members,lane,count} of groups.values()){
+        const y=deck+lane*laneGap;
+        const width=Math.min(82,size*.75);
+        // Only the centre lane is fully opaque. Keep the lower lane behind the player.
+        for(let k=members.length-1;k>=0;k--){
+          const {i,g,x}=members[k];
+          const alpha=g.s.reason?Math.max(0,.64-(p.t-g.s.t)/54):k===0?.85:.58;
+          if(dense)packRider(entries[i],g.s,x,y,width,alpha);
+          else rider(entries[i].car,g.s,x,y,width,alpha,false,true);
+        }
+        const {i,g,x}=members[0],short=Array.from(entries[i].display).slice(0,5).join("");
+        const str=count>1?short+" +"+(count-1):short;
+        const atX=x-width*.99,atY=y-width*.38;
+        if(!labels.some(pos=>pos.lane===lane&&Math.abs(pos.x-atX)<99)){
+          labels.push({x:atX,y:atY,lane,str,col:palette[i%2]});
+        }
+      }
+      for(const a of labels)label(a.x,a.y,a.str,a.col,small?16:13);
+      for(let i=0;i<4;i++){
+        if(!off[i])continue;
+        const y=deck+(i>=2?1:-1)*laneGap-24;
+        label(i%2?W-38:38,y,(i%2?"":"‹ ")+off[i]+" 人"+(i%2?" ›":""),palette[i>=2?1:0],14);
+      }
+    }
+    function drawObstacles(list,screen,offset){
+      c.save();
+      c.translate(0,offset);
+      if(offset){
+        c.globalAlpha=.73;
+        c.translate(0,deck);c.scale(1,.57);c.translate(0,-deck);
+      }
+      for(const o of list)obstacle(o,screen(o.x));
+      c.restore();
+    }
     function showRace(state){
-      const {session,car,entries,visible,guide,phase}=state;
-      const p=session.player, t=p.t/E.HZ;
-      sea=210;deck=435;back=273;
-      cx=W*(small?.221:.235);
-      px=Math.min(65,W/22);
+      const {session,car,visible,guide,phase}=state;
+      const p=session.player,t=p.t/E.HZ;
+      sea=158;deck=338;back=192;
+      cx=W*(small?.241:.24);
+      px=Math.min(53,W/22);
       cam=p.x/E.M*px;
       const index=Math.floor(p.x/E.M/450)%3;
       theme=scenery[index];night=index===2;
@@ -430,13 +509,13 @@
       shoreline(false,gaps);
       if(screen(0)>-110){
         startLine(screen(0),false);
-        garland(screen(0)-276,7,screen(0)+251,-10,55);
+        garland(screen(0)-276,7,screen(0)+251,-10,45);
       }
-      const size=clamp(px*2.48,89,152);
+      const size=clamp(px*2.4,86,128);
       let marker=Math.max(50,Math.ceil((p.x/E.M-cx/px)/50)*50);
       for(;screen(marker*E.M)<W+40;marker+=50){
         const x=screen(marker*E.M);
-        if(!gaps.some(([l,r])=>x>=l-14&&x<=r+14))flag(x,back,green,marker+"m",.91);
+        if(!gaps.some(([l,r])=>x>=l-14&&x<=r+14))flag(x,back,green,marker+"m",.86);
       }
       if(guide){
         const o=p.obstacle;
@@ -450,28 +529,10 @@
           }
         }
       }
-      for(let i=session.ghosts.length-1;i>=0;i--){
-        if(!visible)break;
-        const g=session.ghosts[i],r=g.record,entry=entries[i];
-        const col=palette[i], x=screen(g.s.x), at=screen(r.cm*E.CM);
-        const y=deck-(i+1)*(session.ghosts.length>2?52:76);
-        if(at>-80 && at<W+20 && phase!=="count")flag(at,back-i*11,col,(r.cm/100).toFixed(1),.81);
-        if(g.s.reason && p.t-g.s.t>34)continue;
-        const nickname=entry.display||r.name,short=Array.from(nickname).slice(0,6).join("");
-        const a=g.s.reason?Math.max(0,.62-(p.t-g.s.t)/54):.71;
-        const spaced=Math.abs(x-cx)>size*.85;
-        if(x< -size*.35 || x>W+size*.35) {
-          const ahead=x>W,delta=Math.abs((p.x-g.s.x)/E.M);
-          label(ahead?W-30:31,156+i*39,(ahead?"":"‹ ")+short+" "+Math.floor(delta)+"m"+(ahead?" ›":""),col,small?18:14);
-        } else {
-          rider(entry.car,g.s,x,y,size*.858,a);
-          const fs=small?17:13;
-          const nameX=spaced?x:x-size*.78;
-          const nameY=spaced?y-size*.71-g.s.z/E.M*px-17:y-size*.42-g.s.z/E.M*px;
-          label(nameX,nameY,short,col,fs);
-        }
-      }
-      for(const o of obstacles)obstacle(o,screen(o.x));
+      drawObstacles(obstacles,screen,-laneGap);
+      drawObstacles(obstacles,screen,laneGap);
+      if(visible)showField(state,screen,size);
+      drawObstacles(obstacles,screen,0);
       const lost=p.reason && p.reason!=="stop";
       const progress=lost?clamp(state.impact/.52,0,1):0;
       if(lost){

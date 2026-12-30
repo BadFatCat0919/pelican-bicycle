@@ -34,7 +34,7 @@ async function main() {
     const click=(page,id)=>page.locator("#"+id).click();
     const phase=page=>page.locator("body").getAttribute("data-phase");
     await p.goto(site);
-    assert.equal(await p.locator("#total").innerText(),"2 / 3");
+    assert.equal(await p.locator("#total").innerText(),"2 名");
     await snap(p,"home");
     await click(p,"rename");
     await p.locator("#panel input").fill("飞行小队");
@@ -84,7 +84,7 @@ async function main() {
     await click(q,"import");
     await q.locator("#race-file").setInputFiles({name:"S01.pelican",mimeType:"application/json",buffer:Buffer.from(raw)});
     await q.locator("#modal").waitFor({state:"hidden"});
-    assert.equal(await q.locator("#total").innerText(),"3 / 3");
+    assert.equal(await q.locator("#total").innerText(),"3 名");
     assert.match(await q.locator("#rivals").innerText(),/飞行小队/);
     await click(q,"garage");
     await q.locator("#radar text").first().waitFor();
@@ -109,7 +109,7 @@ async function main() {
     assert.equal(await q.locator("#advance").isDisabled(),true);
     await click(q,"reveal");await click(q,"advance");
     await q.locator("#bike-name").getByText("我的鹈鹕").waitFor();
-    assert.equal(await q.locator("#total").innerText(),"3 / 3");
+    assert.equal(await q.locator("#total").innerText(),"3 名");
     const myArt=await q.evaluate(()=>window.PelicanVehicles.load().bike.art);
     assert.ok(myArt.includes("#b069e7")&&!myArt.includes("local notes"));
     await q.setViewportSize({width:390,height:844});await q.waitForTimeout(100);
@@ -121,6 +121,30 @@ async function main() {
     await click(q,"start");
     await q.waitForTimeout(120);await snap(q,"phoneStart");
     await q.close();
+    const pack=await newPage();
+    await pack.goto(site);await click(pack,"import");
+    const crowd=Array.from({length:1000},(_,i)=>({...runs[i%3],uid:i.toString(16).padStart(24,"0"),name:"赛车"+(i+1)}));
+    const all=R.file(crowd);
+    await pack.locator("#race-file").setInputFiles({name:"crowd.pelican",mimeType:"application/json",buffer:Buffer.from(all)});
+    await pack.locator("#modal").waitFor({state:"hidden",timeout:30000});
+    assert.equal(await pack.locator("#total").textContent(),"1000 名");
+    await click(pack,"garage");
+    await pack.locator("#advance").click();
+    await pack.getByText("1000 名",{exact:true}).waitFor({timeout:25000});
+    await pack.keyboard.down("ArrowRight");
+    await pack.waitForTimeout(550);
+    await snap(pack,"crowd");
+    assert.equal(await pack.locator("#splits").innerText().then(v=>v.includes("上道 500 人")),true);
+    await pack.waitForFunction(()=>Number(document.getElementById("distance").textContent)>3);
+    await pack.keyboard.up("ArrowRight");
+    await click(pack,"stop");await click(pack,"all-ranks");
+    await pack.getByText("完整排名 · 1001 名骑手").waitFor();
+    await pack.getByRole("button",{name:"跳到我的位置"}).click();
+    await pack.locator("#panel").getByText(/1001　路过的鹈鹕/).waitFor();
+    await click(pack,"close");await click(pack,"share");
+    await pack.getByText("下载 1001 人比赛包").waitFor();
+    await pack.close();
+    console.log("PASS 1,000 rivals on two ghost lanes, IndexedDB restore, rank 1001, grouped re-export");
     console.log("PASS independent browser import, all sample bikes, invalid SVG, custom car, loan and phone layout");
 
     const t=await newPage();
@@ -139,7 +163,7 @@ async function main() {
     await t.getByText(/@rider101/).waitFor();
     await t.getByText("整组参赛",{exact:true}).first().click();
     await t.locator("#modal").waitFor({state:"hidden"});
-    assert.equal(await t.locator("#total").innerText(),"2 / 3");
+    assert.equal(await t.locator("#total").innerText(),"2 名");
     assert.match(await t.locator("#rivals").innerText(),/公开轨迹/);
     await t.goto(site+"#race=101");
     await t.locator("#modal").waitFor({state:"hidden"});
@@ -147,7 +171,7 @@ async function main() {
     await t.locator("#panel textarea").fill(post);
     await t.getByRole("button",{name:"载入粘贴内容"}).click();
     await t.locator("#modal").waitFor({state:"hidden"});
-    assert.equal(await t.locator("#total").innerText(),"1 / 3");
+    assert.equal(await t.locator("#total").innerText(),"1 名");
     assert.ok(E.verify(runs[0]).x>0);
     await t.close();
     console.log("PASS public comment references (mocked API), comment link and clipboard import");

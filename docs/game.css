@@ -212,3 +212,15 @@ body.drag::after{content:"松开导入比赛包";position:fixed;inset:10px;backg
  .shade .card{padding:10px 15px}.result h2{font-size:26px}.shade p{margin:1px 0 6px;font-size:12px}#ranking .row{font-size:12px;padding:1px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#rivals.three .others{padding:10px 8px;background:#e6f2ed;color:var(--teal);font-size:13px;flex:0 1 auto;min-width:61px;justify-content:center}
+#rivals.three .others:hover{background:#d7ece0}
+.rank-line{padding:8px 4px;border-bottom:1px solid var(--line)}
+.rank-line small{white-space:nowrap}
+#all-ranks{font-size:13px;min-height:24px;padding:2px 9px}
+#splits{bottom:6px}
+#splits span{max-width:35%}
+@media(max-width:620px){
+ #rivals.three .portrait{display:none}
+ #rivals.three>button{justify-content:center;text-align:center}
+ #splits{bottom:3px}#splits span{font-size:10px}
+}
